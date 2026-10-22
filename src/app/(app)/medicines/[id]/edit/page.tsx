@@ -1,0 +1,34 @@
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { MedicineForm } from "../../../../../components/medicines/MedicineForm";
+import { PageHeading } from "../../../../../components/ui";
+import { requireUser } from "../../../../../lib/auth/current-user";
+import { updateMedicineAction } from "../../../../../lib/medicines/actions";
+import { getRepository } from "../../../../../lib/repository";
+
+export const instant = false;
+export const metadata: Metadata = { title: "Edit medicine — MedCloud", robots: { index: false } };
+
+export default async function EditMedicinePage({ params }: PageProps<"/medicines/[id]/edit">) {
+  const user = await requireUser();
+  const { id } = await params;
+  const m = await getRepository().getMedicine(user.id, id);
+  if (!m) notFound();
+  return (
+    <>
+      <PageHeading title={`Edit ${m.name}`} subtitle="Changing the dose times applies from today; recorded doses are kept." />
+      <div className="max-w-2xl rounded-lg border border-line bg-surface p-5 sm:p-6">
+        <MedicineForm
+          action={updateMedicineAction}
+          id={m.id}
+          cancelHref={`/medicines/${m.id}`}
+          submitLabel="Save changes"
+          initial={{
+            name: m.name, dosage: m.dosage, frequency: m.frequency, times: m.times,
+            startDate: m.startDate, endDate: m.endDate ?? "", instructions: m.instructions ?? "", notes: m.notes ?? "",
+          }}
+        />
+      </div>
+    </>
+  );
+}
