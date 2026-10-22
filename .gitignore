@@ -41,3 +41,6 @@ yarn-error.log*
 next-env.d.ts
 
 .data/
+
+# Allow committing the placeholder template (the rule above ignores every .env* file)
+!.env.example

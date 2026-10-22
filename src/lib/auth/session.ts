@@ -16,6 +16,16 @@ function getKey(): Uint8Array {
   return new TextEncoder().encode(secret);
 }
 
+/**
+ * Session cookies are Secure (HTTPS-only) in production. Browsers drop Secure cookies on plain
+ * http:// pages, so a class demo served over plain HTTP must set COOKIE_SECURE=false explicitly.
+ */
+function cookieSecure(): boolean {
+  const override = process.env.COOKIE_SECURE;
+  if (override === "true" || override === "false") return override === "true";
+  return process.env.NODE_ENV === "production";
+}
+
 /** Throws if the session secret is not configured. Call before creating accounts. */
 export function assertSessionConfigured(): void {
   getKey();
@@ -32,7 +42,7 @@ export async function createSession(userId: string): Promise<void> {
   (await cookies()).set(SESSION_COOKIE, token, {
     httpOnly: true,
     sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
+    secure: cookieSecure(),
     path: "/",
     maxAge: MAX_AGE_SECONDS,
   });
