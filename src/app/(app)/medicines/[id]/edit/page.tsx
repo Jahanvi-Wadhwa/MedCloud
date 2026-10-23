@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { DeleteMedicineButton } from "../../../../../components/medicines/DeleteMedicineButton";
 import { MedicineForm } from "../../../../../components/medicines/MedicineForm";
 import { PageHeading } from "../../../../../components/ui";
 import { requireUser } from "../../../../../lib/auth/current-user";
@@ -29,6 +30,12 @@ export default async function EditMedicinePage({ params }: PageProps<"/medicines
           }}
         />
       </div>
+
+      <section aria-labelledby="danger-heading" className="mt-8 max-w-2xl border-t border-line pt-6">
+        <h2 id="danger-heading" className="text-sm font-medium text-ink">Delete this medicine</h2>
+        <p className="mb-3 mt-1 text-sm text-muted">Removes the medicine and all of its dose history. This cannot be undone.</p>
+        <DeleteMedicineButton id={m.id} name={m.name} />
+      </section>
     </>
   );
 }
