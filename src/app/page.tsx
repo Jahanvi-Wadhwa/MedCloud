@@ -61,7 +61,7 @@ export default function Home() {
           </div>
 
           <div className="mt-8 rounded-2xl bg-[#f5f7f1] p-5">
-            <p className="text-sm text-[#718174]">TODAY'S ROUTINE</p>
+            <p className="text-sm text-[#718174]">TODAY&apos;S ROUTINE</p>
             <div className="mt-4 flex items-center gap-4">
               <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-white text-xl">☀</span>
               <div className="flex-1">
@@ -113,9 +113,9 @@ export default function Home() {
                 description: "Record taken or skipped doses and review your progress.",
               },
               {
-                icon: "⌂",
-                title: "Caregiver support",
-                description: "Build towards a more connected approach to everyday care.",
+                icon: "☁",
+                title: "Cloud-ready storage",
+                description: "Your data is kept per account, and can be stored in Amazon DynamoDB.",
               },
             ].map((feature) => (
               <article
