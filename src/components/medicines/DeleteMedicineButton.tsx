@@ -9,8 +9,12 @@ export function DeleteMedicineButton({ id, name }: { id: string; name: string })
 
   if (!confirming) {
     return (
-      <button type="button" onClick={() => setConfirming(true)} className={btnSecondary}>
-        Delete
+      <button
+        type="button"
+        onClick={() => setConfirming(true)}
+        className="inline-flex items-center justify-center rounded-md border border-missed bg-surface px-4 py-2.5 text-sm font-medium text-missed transition-colors hover:bg-missed-soft"
+      >
+        Delete medicine
       </button>
     );
   }
