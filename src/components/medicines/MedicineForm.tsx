@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState, useTransition } from "react";
+import { useActionState, useState, useSyncExternalStore, useTransition } from "react";
 import type { MedicineFormState } from "../../lib/medicines/actions";
 import { FREQUENCIES, LIMITS, MAX_CUSTOM_TIMES, type MedicineFormValues } from "../../lib/medicines/validation";
 import { btnPrimary, btnSecondary } from "../ui";
@@ -45,18 +45,24 @@ export function MedicineForm({
   action,
   initial,
   id,
+  hidden,
   submitLabel,
   cancelHref,
 }: {
   action: (prev: MedicineFormState, formData: FormData) => Promise<MedicineFormState>;
   initial: MedicineFormValues;
   id?: string;
+  /** Extra hidden fields the action needs (for example the patient a professional is prescribing for). */
+  hidden?: Record<string, string>;
   submitLabel: string;
   cancelHref: string;
 }) {
   const [state, formAction, actionPending] = useActionState(action, { values: initial });
   const [transitionPending, startTransition] = useTransition();
   const pending = actionPending || transitionPending;
+  // False during server rendering and until React has attached the submit handler. Without this a
+  // very early click would fall back to a native GET submit and put the form fields in the URL.
+  const hydrated = useSyncExternalStore(() => () => undefined, () => true, () => false);
   const v = state.values ?? initial;
   const fe = state.fieldErrors ?? {};
   const [frequency, setFrequency] = useState(v.frequency);
@@ -82,6 +88,7 @@ export function MedicineForm({
     <form onSubmit={onSubmit} noValidate className="space-y-5">
       <FormError message={state.error} />
       {id ? <input type="hidden" name="id" value={id} /> : null}
+      {hidden ? Object.entries(hidden).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />) : null}
 
       <div className="grid gap-5 sm:grid-cols-2">
         <Field id="name" label="Medicine name" error={fe.name}>
@@ -153,7 +160,7 @@ export function MedicineForm({
       </Field>
 
       <div className="flex flex-wrap gap-3 pt-1">
-        <button type="submit" disabled={pending} className={btnPrimary}>
+        <button type="submit" disabled={pending || !hydrated} className={btnPrimary}>
           {pending ? "Saving…" : submitLabel}
         </button>
         <Link href={cancelHref} className={btnSecondary}>Cancel</Link>

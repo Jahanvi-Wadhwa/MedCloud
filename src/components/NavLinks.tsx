@@ -11,11 +11,11 @@ const LINKS = [
   { href: "/sharing", label: "Care team" },
 ];
 
-export function NavLinks({ showShared }: { showShared: boolean }) {
+export function NavLinks({ showShared, professional = false }: { showShared: boolean; professional?: boolean }) {
   const pathname = usePathname();
   const links = [
     ...LINKS,
-    ...(showShared ? [{ href: "/shared", label: "Shared with me" }] : []),
+    ...(showShared ? [{ href: "/shared", label: professional ? "Patients" : "Shared with me" }] : []),
     { href: "/settings/reminders", label: "Reminders" },
   ];
   return (

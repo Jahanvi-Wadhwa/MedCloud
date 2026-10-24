@@ -2,24 +2,26 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { AdherencePanel } from "../../../../components/AdherencePanel";
 import { DoseRow } from "../../../../components/doses/DoseRow";
-import { MedicineBadge, PageHeading, btnPrimary } from "../../../../components/ui";
+import { MedicineBadge, Notice, PageHeading, btnPrimary } from "../../../../components/ui";
 import { AccessDenied } from "../../../../components/ui-extra";
 import { requireUser } from "../../../../lib/auth/current-user";
 import { getAccess } from "../../../../lib/access";
-import { nowInZone, formatRecordedAt } from "../../../../lib/dates";
+import { nowInZone, formatRecordedAt, dateRange, formatWeekday } from "../../../../lib/dates";
 import { frequencyLabel, rangeLabel, timesLabel } from "../../../../lib/medicines/format";
 import { getRepository } from "../../../../lib/repository";
 import { addDays } from "../../../../lib/dates";
-import { adherenceBreakdown, dosesForDate, medicineStatus } from "../../../../lib/schedule";
+import { adherenceBreakdown, dosesForDate, historyForDate, medicineStatus } from "../../../../lib/schedule";
 
 export const instant = false;
 export const metadata: Metadata = { title: "Shared patient — MedCloud", robots: { index: false } };
 
 const DAYS = 14;
 
-export default async function SharedPatientPage({ params }: PageProps<"/shared/[patientId]">) {
+export default async function SharedPatientPage({ params, searchParams }: PageProps<"/shared/[patientId]">) {
   const viewer = await requireUser();
   const { patientId } = await params;
+  const sp = await searchParams;
+  const notice = Array.isArray(sp.notice) ? sp.notice[0] : sp.notice;
   // Authorization is decided here, on the server, from the stored share record, not from the URL.
   const access = await getAccess(viewer, patientId);
   if (!access || access.kind === "self") return <AccessDenied />;
@@ -37,10 +39,15 @@ export default async function SharedPatientPage({ params }: PageProps<"/shared/[
   ]);
   const breakdown = adherenceBreakdown(medicines, logs, today, nowTime, DAYS);
   const todayDoses = dosesForDate(medicines, logs, today, today, nowTime);
-  const changes = audit.filter((e) => e.action.startsWith("prescri")).slice(0, 8);
+  const changes = audit.filter((e) => e.action.startsWith("prescri") || e.action === "prescribed_medicine_edited_by_patient").slice(0, 8);
+  const history = dateRange(addDays(today, -6), today)
+    .reverse()
+    .map((date) => ({ date, doses: historyForDate(medicines, logs, date, today, nowTime).filter((d) => d.state !== "upcoming") }))
+    .filter((g) => g.doses.length > 0);
 
   return (
     <>
+      <Notice code={notice} />
       <p className="mb-2 text-sm"><Link href="/shared" className="text-brand underline underline-offset-4">← Shared with me</Link></p>
       <PageHeading
         title={patient.name}
@@ -66,6 +73,22 @@ export default async function SharedPatientPage({ params }: PageProps<"/shared/[
           <ul className="mt-2 divide-y divide-line rounded-lg border border-line bg-surface px-4">
             {todayDoses.map((d) => <DoseRow key={`${d.medicineId}|${d.time}`} dose={d} timeZone={timeZone} editable={false} />)}
           </ul>
+        )}
+      </section>
+
+      <section aria-labelledby="history-heading" className="mt-8">
+        <h2 id="history-heading" className="font-display text-2xl text-ink">Dose history, last 7 days</h2>
+        {history.length === 0 ? (
+          <p className="mt-2 text-sm text-muted">No doses have come due in the last 7 days.</p>
+        ) : (
+          history.map((g) => (
+            <div key={g.date} className="mt-4">
+              <h3 className="text-sm font-medium text-muted">{g.date === today ? "Today" : formatWeekday(g.date)}</h3>
+              <ul className="mt-1 divide-y divide-line rounded-lg border border-line bg-surface px-4">
+                {g.doses.map((d) => <DoseRow key={`${d.medicineId}|${d.time}`} dose={d} timeZone={timeZone} editable={false} />)}
+              </ul>
+            </div>
+          ))
         )}
       </section>
 

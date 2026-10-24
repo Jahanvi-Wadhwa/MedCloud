@@ -3,8 +3,6 @@ import { runReminders } from "../../../../lib/reminders/run";
 import { getRepository } from "../../../../lib/repository";
 import { safeEqual } from "../../../../lib/tokens";
 
-export const dynamic = "force-dynamic";
-
 /**
  * Trigger for the reminder worker (EventBridge Scheduler, cron, or a manual curl).
  * Authenticated by a shared secret in CRON_SECRET, not by a user session. If the secret is not

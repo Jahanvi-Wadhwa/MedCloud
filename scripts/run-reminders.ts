@@ -6,6 +6,7 @@ import { getNotifier } from "../src/lib/notify";
 import { runReminders } from "../src/lib/reminders/run";
 import { getRepository } from "../src/lib/repository";
 
+async function main() {
 const atIndex = process.argv.indexOf("--at");
 const now = atIndex > -1 ? new Date(process.argv[atIndex + 1]) : new Date();
 if (Number.isNaN(now.getTime())) {
@@ -18,3 +19,9 @@ console.log(`Channel: ${notifier.channel}${notifier.delivers ? "" : " (simulatio
 console.log(`Clock:   ${now.toISOString()}`);
 const summary = await runReminders({ repo: getRepository(), notifier, now, log: () => undefined });
 console.log("Result: ", summary);
+}
+
+main().catch((err) => {
+  console.error(`Failed: ${(err as Error).message}`);
+  process.exit(1);
+});

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { DeleteMedicineButton } from "../../../../components/medicines/DeleteMedicineButton";
 import { DoseRow } from "../../../../components/doses/DoseRow";
+import { SourceNote } from "../../../../components/ui-extra";
 import { MedicineBadge, Notice, PageHeading, btnSecondary } from "../../../../components/ui";
 import { requireUser } from "../../../../lib/auth/current-user";
 import { addDays, dateRange, formatWeekday } from "../../../../lib/dates";
@@ -43,6 +44,7 @@ export default async function MedicinePage({ params, searchParams }: PageProps<"
         <dl className="grid gap-4 text-sm sm:grid-cols-2">
           <div><dt className="text-muted">Status</dt><dd className="mt-1"><MedicineBadge status={medicineStatus(medicine, today)} /></dd></div>
           <div><dt className="text-muted">How often</dt><dd className="mt-1 text-ink">{frequencyLabel(medicine.frequency)} at {timesLabel(medicine.times)}</dd></div>
+          {medicine.source === "professional" ? <div><dt className="text-muted">Prescription</dt><dd className="mt-1"><SourceNote source={medicine.source} prescribedBy={medicine.prescribedBy} /></dd></div> : null}
           <div><dt className="text-muted">Dates</dt><dd className="mt-1 text-ink">{rangeLabel(medicine)}</dd></div>
           {medicine.instructions ? <div><dt className="text-muted">Instructions</dt><dd className="mt-1 text-ink">{medicine.instructions}</dd></div> : null}
           {medicine.notes ? <div className="sm:col-span-2"><dt className="text-muted">Notes</dt><dd className="mt-1 whitespace-pre-wrap text-ink">{medicine.notes}</dd></div> : null}

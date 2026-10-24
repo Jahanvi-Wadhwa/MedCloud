@@ -24,3 +24,14 @@ export function Stat({ label, value, hint }: { label: string; value: string; hin
     </div>
   );
 }
+
+export function SourceNote({ source, prescribedBy }: { source?: string; prescribedBy?: { name: string; role: string } }) {
+  if (source === "professional" && prescribedBy) {
+    return (
+      <span className="inline-flex rounded-full bg-brand-soft px-2.5 py-0.5 text-xs font-medium text-brand-strong">
+        Prescribed by {prescribedBy.name} ({prescribedBy.role})
+      </span>
+    );
+  }
+  return null;
+}

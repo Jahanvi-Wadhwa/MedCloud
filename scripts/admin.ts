@@ -4,6 +4,7 @@
 import { getRepository } from "../src/lib/repository";
 import { hashToken, newSecretToken } from "../src/lib/tokens";
 
+async function main() {
 const [command, email, role, days = "7"] = process.argv.slice(2);
 if (command !== "invite-professional" || !email || (role !== "doctor" && role !== "pharmacist")) {
   console.error("Usage: npm run admin -- invite-professional <email> <doctor|pharmacist> [days-valid]");
@@ -22,3 +23,9 @@ await getRepository().createProfessionalCode({
 console.log(`\nActivation code for ${email.trim().toLowerCase()} (${role}), valid ${ttlDays} day(s), single use:\n\n  ${code}\n`);
 console.log("Give it to them privately. They sign in with that email and open /professional/activate.");
 console.log("MedCloud does not verify medical licences: you are vouching for this person.");
+}
+
+main().catch((err) => {
+  console.error(`Failed: ${(err as Error).message}`);
+  process.exit(1);
+});
