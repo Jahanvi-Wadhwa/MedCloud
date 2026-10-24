@@ -291,10 +291,10 @@ export function createLocalJsonRepository(
         return code;
       }, true),
 
-    consumeProfessionalCode: (tokenHash, userId, at) =>
+    consumeProfessionalCode: (tokenHash, userId, email, at) =>
       withDb((db) => {
         const c = db.professionalCodes.find((x) => x.tokenHash === tokenHash);
-        if (!c || c.status !== "pending" || c.expiresAt <= at) return null;
+        if (!c || c.status !== "pending" || c.expiresAt <= at || c.email !== email.toLowerCase()) return null;
         c.status = "used";
         c.usedBy = userId;
         return c;

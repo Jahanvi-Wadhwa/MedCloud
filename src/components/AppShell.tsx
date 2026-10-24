@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { signOut } from "../lib/auth/actions";
 import { requireUser } from "../lib/auth/current-user";
+import { getRepository } from "../lib/repository";
 import { getTodayData } from "../lib/today";
 import { NavLinks } from "./NavLinks";
 import { Reminders } from "./Reminders";
@@ -9,6 +10,8 @@ import { TimeZoneSync } from "./TimeZoneSync";
 export async function AppShell({ children }: { children: React.ReactNode }) {
   const user = await requireUser();
   const today = await getTodayData(user.id);
+  const showShared =
+    Boolean(user.professional) || (await getRepository().listSharesByGrantee(user.id)).some((s) => s.status === "active");
 
   return (
     <div className="flex flex-1 flex-col">
@@ -19,7 +22,7 @@ export async function AppShell({ children }: { children: React.ReactNode }) {
             <Link href="/dashboard" className="font-display text-xl tracking-tight text-brand-strong">
               MedCloud
             </Link>
-            <NavLinks />
+            <NavLinks showShared={showShared} />
           </div>
           <div className="flex items-center gap-3">
             <span className="hidden max-w-[14rem] truncate text-sm text-muted md:block">{user.email}</span>

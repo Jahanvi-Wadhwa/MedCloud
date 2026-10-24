@@ -7,11 +7,12 @@ import { FormError, PasswordField, SubmitButton, TextField } from "./fields";
 
 const initialState: FormState = {};
 
-export function SignInForm() {
+export function SignInForm({ next }: { next?: string }) {
   const [state, formAction, pending] = useActionState(signIn, initialState);
 
   return (
     <form action={formAction} noValidate className="space-y-5">
+      {next ? <input type="hidden" name="next" value={next} /> : null}
       <FormError message={state.error} />
       <TextField
         id="email"

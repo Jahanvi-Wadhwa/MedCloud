@@ -1,0 +1,128 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { AdherencePanel } from "../../../../components/AdherencePanel";
+import { DoseRow } from "../../../../components/doses/DoseRow";
+import { MedicineBadge, PageHeading, btnPrimary } from "../../../../components/ui";
+import { AccessDenied } from "../../../../components/ui-extra";
+import { requireUser } from "../../../../lib/auth/current-user";
+import { getAccess } from "../../../../lib/access";
+import { nowInZone, formatRecordedAt } from "../../../../lib/dates";
+import { frequencyLabel, rangeLabel, timesLabel } from "../../../../lib/medicines/format";
+import { getRepository } from "../../../../lib/repository";
+import { addDays } from "../../../../lib/dates";
+import { adherenceBreakdown, dosesForDate, medicineStatus } from "../../../../lib/schedule";
+
+export const instant = false;
+export const metadata: Metadata = { title: "Shared patient — MedCloud", robots: { index: false } };
+
+const DAYS = 14;
+
+export default async function SharedPatientPage({ params }: PageProps<"/shared/[patientId]">) {
+  const viewer = await requireUser();
+  const { patientId } = await params;
+  // Authorization is decided here, on the server, from the stored share record, not from the URL.
+  const access = await getAccess(viewer, patientId);
+  if (!access || access.kind === "self") return <AccessDenied />;
+
+  const repo = getRepository();
+  const patient = await repo.findUserById(patientId);
+  if (!patient) return <AccessDenied />;
+
+  const timeZone = patient.timeZone ?? viewer.timeZone ?? "UTC";
+  const { date: today, time: nowTime } = nowInZone(timeZone);
+  const [medicines, logs, audit] = await Promise.all([
+    repo.listMedicines(patientId),
+    repo.listDoseLogs(patientId, addDays(today, -(DAYS - 1)), today),
+    access.kind === "professional" ? repo.listAudit(patientId, 40) : Promise.resolve([]),
+  ]);
+  const breakdown = adherenceBreakdown(medicines, logs, today, nowTime, DAYS);
+  const todayDoses = dosesForDate(medicines, logs, today, today, nowTime);
+  const changes = audit.filter((e) => e.action.startsWith("prescri")).slice(0, 8);
+
+  return (
+    <>
+      <p className="mb-2 text-sm"><Link href="/shared" className="text-brand underline underline-offset-4">← Shared with me</Link></p>
+      <PageHeading
+        title={patient.name}
+        subtitle={
+          access.canPrescribe
+            ? "You can view this patient’s medicines and update their prescriptions."
+            : "Read-only view. You can’t change medicines or record doses for this person."
+        }
+        actions={
+          access.canPrescribe ? (
+            <Link href={`/shared/${patientId}/medicines/new`} className={btnPrimary}>Prescribe a medicine</Link>
+          ) : undefined
+        }
+      />
+
+      <AdherencePanel breakdown={breakdown} days={DAYS} today={today} />
+
+      <section aria-labelledby="today-heading" className="mt-8">
+        <h2 id="today-heading" className="font-display text-2xl text-ink">Today’s schedule</h2>
+        {todayDoses.length === 0 ? (
+          <p className="mt-2 text-sm text-muted">No doses are scheduled today.</p>
+        ) : (
+          <ul className="mt-2 divide-y divide-line rounded-lg border border-line bg-surface px-4">
+            {todayDoses.map((d) => <DoseRow key={`${d.medicineId}|${d.time}`} dose={d} timeZone={timeZone} editable={false} />)}
+          </ul>
+        )}
+      </section>
+
+      <section aria-labelledby="meds-heading" className="mt-8">
+        <h2 id="meds-heading" className="font-display text-2xl text-ink">Medicines</h2>
+        {medicines.length === 0 ? (
+          <p className="mt-2 text-sm text-muted">No medicines have been added.</p>
+        ) : (
+          <ul className="mt-2 space-y-3">
+            {medicines.map((m) => (
+              <li key={m.id} className="rounded-lg border border-line bg-surface p-4">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <p className="font-medium text-ink">{m.name} <span className="font-normal text-muted">· {m.dosage}</span></p>
+                    <p className="mt-1 text-sm text-muted">{frequencyLabel(m.frequency)} at {timesLabel(m.times)}</p>
+                    <p className="text-sm text-muted">{rangeLabel(m)}</p>
+                    {m.instructions ? <p className="text-sm text-muted">{m.instructions}</p> : null}
+                    <p className="mt-1 text-xs text-muted">
+                      {m.source === "professional" && m.prescribedBy
+                        ? `Prescribed by ${m.prescribedBy.name} (${m.prescribedBy.role})`
+                        : "Entered by the patient"}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <MedicineBadge status={medicineStatus(m, today)} />
+                    {access.canPrescribe ? (
+                      <Link href={`/shared/${patientId}/medicines/${m.id}/edit`} className="text-sm font-medium text-brand underline underline-offset-4">Edit</Link>
+                    ) : null}
+                  </div>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      {access.kind === "professional" ? (
+        <section aria-labelledby="changes-heading" className="mt-8">
+          <h2 id="changes-heading" className="font-display text-2xl text-ink">Recent prescription changes</h2>
+          {changes.length === 0 ? (
+            <p className="mt-2 text-sm text-muted">No prescription changes have been recorded.</p>
+          ) : (
+            <ul className="mt-2 divide-y divide-line rounded-lg border border-line bg-surface px-4">
+              {changes.map((e) => (
+                <li key={e.id} className="py-3 text-sm">
+                  <p className="text-ink">{e.detail}</p>
+                  <p className="mt-0.5 text-xs text-muted">{e.actorName} · {formatRecordedAt(e.at, timeZone)}</p>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      ) : null}
+
+      <p className="mt-8 text-xs text-muted">
+        MedCloud shows what {patient.name} recorded. It does not verify prescriptions or professional licences and gives no medical advice.
+      </p>
+    </>
+  );
+}

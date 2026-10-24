@@ -444,16 +444,22 @@ export function createDynamoRepository(options: DynamoOptions): Repository {
       return code;
     },
 
-    async consumeProfessionalCode(tokenHash, userId, at) {
+    async consumeProfessionalCode(tokenHash, userId, email, at) {
       try {
         const out = await client.send(
           new UpdateCommand({
             TableName,
             Key: { pk: `PROCODE#${tokenHash}`, sk: "CODE" },
             UpdateExpression: "SET #s = :used, usedBy = :u",
-            ConditionExpression: "attribute_exists(pk) AND #s = :pending AND expiresAt > :now",
+            ConditionExpression: "attribute_exists(pk) AND #s = :pending AND expiresAt > :now AND email = :email",
             ExpressionAttributeNames: { "#s": "status" },
-            ExpressionAttributeValues: { ":used": "used", ":u": userId, ":pending": "pending", ":now": at },
+            ExpressionAttributeValues: {
+              ":used": "used",
+              ":u": userId,
+              ":pending": "pending",
+              ":now": at,
+              ":email": email.toLowerCase(),
+            },
             ReturnValues: "ALL_NEW",
           }),
         );

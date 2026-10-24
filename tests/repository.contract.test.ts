@@ -183,14 +183,17 @@ function contract(label: string, make: () => Promise<Repository>) {
       };
       await repo.createProfessionalCode(code);
       await repo.createProfessionalCode({ ...code, tokenHash: "expired-hash", expiresAt: "2026-10-02T00:00:00.000Z" });
-      assert.equal(await repo.consumeProfessionalCode("unknown", alice, "2026-10-10T00:00:00.000Z"), null);
-      assert.equal(await repo.consumeProfessionalCode("expired-hash", alice, "2026-10-10T00:00:00.000Z"), null);
+      const T = "2026-10-10T00:00:00.000Z";
+      assert.equal(await repo.consumeProfessionalCode("unknown", alice, "doc@example.com", T), null);
+      assert.equal(await repo.consumeProfessionalCode("expired-hash", alice, "doc@example.com", T), null);
+      // issued to doc@example.com: another account's email must not spend it
+      assert.equal(await repo.consumeProfessionalCode("code-hash", bob, "bob@example.com", T), null);
       const both = await Promise.all([
-        repo.consumeProfessionalCode("code-hash", alice, "2026-10-10T00:00:00.000Z"),
-        repo.consumeProfessionalCode("code-hash", bob, "2026-10-10T00:00:00.000Z"),
+        repo.consumeProfessionalCode("code-hash", alice, "DOC@example.com", T),
+        repo.consumeProfessionalCode("code-hash", bob, "doc@example.com", T),
       ]);
       assert.equal(both.filter(Boolean).length, 1);
-      assert.equal(await repo.consumeProfessionalCode("code-hash", bob, "2026-10-10T00:00:00.000Z"), null);
+      assert.equal(await repo.consumeProfessionalCode("code-hash", bob, "doc@example.com", T), null);
     });
 
     it("documents: owner-scoped CRUD and sharing flag", async () => {

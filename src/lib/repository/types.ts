@@ -97,8 +97,16 @@ export interface Repository {
   listAudit(patientId: string, limit: number): Promise<AuditEvent[]>;
 
   createProfessionalCode(code: ProfessionalCode): Promise<ProfessionalCode>;
-  /** Atomically marks a pending, unexpired code as used. Null otherwise (unknown, used, revoked, expired). */
-  consumeProfessionalCode(tokenHash: string, userId: string, now: string): Promise<ProfessionalCode | null>;
+  /**
+   * Atomically marks a pending, unexpired code as used, but only if it was issued to `email`.
+   * Null otherwise (unknown, used, revoked, expired, or issued to someone else), leaving it unspent.
+   */
+  consumeProfessionalCode(
+    tokenHash: string,
+    userId: string,
+    email: string,
+    now: string,
+  ): Promise<ProfessionalCode | null>;
 
   // --- Documents ------------------------------------------------------------------------------
 

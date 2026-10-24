@@ -1,6 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { safeNext } from "./next";
 import { getRepository } from "../repository";
 import { DuplicateEmailError } from "../repository/errors";
 import type { FormState } from "./form-state";
@@ -52,7 +53,7 @@ export async function signUp(_prev: FormState, formData: FormData): Promise<Form
     console.error("[auth] sign-up failed:", err);
     return { error: serverErrorMessage(), values };
   }
-  redirect("/dashboard");
+  redirect(safeNext(formData.get("next")));
 }
 
 export async function signIn(_prev: FormState, formData: FormData): Promise<FormState> {
@@ -92,7 +93,7 @@ export async function signIn(_prev: FormState, formData: FormData): Promise<Form
     console.error("[auth] sign-in failed:", err);
     return { error: serverErrorMessage(), values };
   }
-  redirect("/dashboard");
+  redirect(safeNext(formData.get("next")));
 }
 
 export async function signOut(): Promise<void> {
