@@ -1,7 +1,18 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
-import type { DoseLog, Medicine, User } from "../types";
+import type {
+  AuditEvent,
+  DoseLog,
+  Invitation,
+  Medicine,
+  NotificationRecord,
+  ProfessionalCode,
+  Share,
+  StoredDocument,
+  User,
+} from "../types";
+import { decideClaim } from "./notification-claim";
 import { DuplicateEmailError } from "./errors";
 import type { Repository } from "./types";
 
@@ -9,9 +20,25 @@ interface Db {
   users: User[];
   medicines: Medicine[];
   doseLogs: DoseLog[];
+  invitations: Invitation[];
+  shares: Share[];
+  audit: AuditEvent[];
+  professionalCodes: ProfessionalCode[];
+  documents: StoredDocument[];
+  notifications: NotificationRecord[];
 }
 
-const emptyDb = (): Db => ({ users: [], medicines: [], doseLogs: [] });
+const emptyDb = (): Db => ({
+  users: [],
+  medicines: [],
+  doseLogs: [],
+  invitations: [],
+  shares: [],
+  audit: [],
+  professionalCodes: [],
+  documents: [],
+  notifications: [],
+});
 
 const now = () => new Date().toISOString();
 
@@ -155,6 +182,179 @@ export function createLocalJsonRepository(
         db.doseLogs = db.doseLogs.filter((l) => !sameDose(l, userId, key));
         return db.doseLogs.length !== before;
       }, true),
+
+    updateUser: (userId, patch) =>
+      withDb((db) => {
+        const user = db.users.find((u) => u.id === userId);
+        if (!user) return null;
+        for (const key of ["timeZone", "professional", "reminders"] as const) {
+          if (key in patch && patch[key] !== undefined) Object.assign(user, { [key]: patch[key] });
+        }
+        return user;
+      }, true),
+
+    listReminderUserIds: () =>
+      withDb((db) => db.users.filter((u) => u.reminders?.emailEnabled).map((u) => u.id), false),
+
+    createInvitation: (invitation) =>
+      withDb((db) => {
+        db.invitations.push({ ...invitation });
+        return invitation;
+      }, true),
+
+    getInvitationByTokenHash: (tokenHash) =>
+      withDb((db) => db.invitations.find((i) => i.tokenHash === tokenHash) ?? null, false),
+
+    listInvitations: (patientId) =>
+      withDb(
+        (db) =>
+          db.invitations
+            .filter((i) => i.patientId === patientId)
+            .sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+        false,
+      ),
+
+    resolveInvitation: (patientId, id, status, resolvedAt) =>
+      withDb((db) => {
+        const inv = db.invitations.find((i) => i.id === id && i.patientId === patientId);
+        if (!inv || inv.status !== "pending") return null;
+        inv.status = status;
+        inv.resolvedAt = resolvedAt;
+        return inv;
+      }, true),
+
+    upsertShare: (share) =>
+      withDb((db) => {
+        const i = db.shares.findIndex(
+          (s) => s.patientId === share.patientId && s.granteeId === share.granteeId && s.kind === share.kind,
+        );
+        if (i === -1) db.shares.push({ ...share });
+        else db.shares[i] = { ...share };
+        return share;
+      }, true),
+
+    getShare: (patientId, granteeId, kind) =>
+      withDb(
+        (db) =>
+          db.shares.find((s) => s.patientId === patientId && s.granteeId === granteeId && s.kind === kind) ??
+          null,
+        false,
+      ),
+
+    listSharesByPatient: (patientId) =>
+      withDb((db) => db.shares.filter((s) => s.patientId === patientId), false),
+
+    listSharesByGrantee: (granteeId) =>
+      withDb((db) => db.shares.filter((s) => s.granteeId === granteeId), false),
+
+    revokeShare: (patientId, granteeId, kind, at) =>
+      withDb((db) => {
+        const s = db.shares.find(
+          (x) => x.patientId === patientId && x.granteeId === granteeId && x.kind === kind && x.status === "active",
+        );
+        if (!s) return null;
+        s.status = "revoked";
+        s.revokedAt = at;
+        return s;
+      }, true),
+
+    setShareAlert: (patientId, granteeId, kind, alertOnMissed) =>
+      withDb((db) => {
+        const s = db.shares.find(
+          (x) => x.patientId === patientId && x.granteeId === granteeId && x.kind === kind && x.status === "active",
+        );
+        if (!s) return null;
+        s.alertOnMissed = alertOnMissed;
+        return s;
+      }, true),
+
+    appendAudit: (event) =>
+      withDb((db) => {
+        const full: AuditEvent = { ...event, id: randomUUID(), at: now() };
+        db.audit.push(full);
+        return full;
+      }, true),
+
+    listAudit: (patientId, limit) =>
+      withDb(
+        (db) =>
+          db.audit
+            .filter((e) => e.patientId === patientId)
+            .sort((a, b) => b.at.localeCompare(a.at))
+            .slice(0, limit),
+        false,
+      ),
+
+    createProfessionalCode: (code) =>
+      withDb((db) => {
+        db.professionalCodes.push({ ...code });
+        return code;
+      }, true),
+
+    consumeProfessionalCode: (tokenHash, userId, at) =>
+      withDb((db) => {
+        const c = db.professionalCodes.find((x) => x.tokenHash === tokenHash);
+        if (!c || c.status !== "pending" || c.expiresAt <= at) return null;
+        c.status = "used";
+        c.usedBy = userId;
+        return c;
+      }, true),
+
+    createDocument: (doc) =>
+      withDb((db) => {
+        db.documents.push({ ...doc });
+        return doc;
+      }, true),
+
+    listDocuments: (ownerId) =>
+      withDb(
+        (db) =>
+          db.documents.filter((d) => d.ownerId === ownerId).sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+        false,
+      ),
+
+    getDocument: (ownerId, id) =>
+      withDb((db) => db.documents.find((d) => d.id === id && d.ownerId === ownerId) ?? null, false),
+
+    setDocumentShared: (ownerId, id, shared) =>
+      withDb((db) => {
+        const d = db.documents.find((x) => x.id === id && x.ownerId === ownerId);
+        if (!d) return null;
+        d.sharedWithCareTeam = shared;
+        return d;
+      }, true),
+
+    deleteDocument: (ownerId, id) =>
+      withDb((db) => {
+        const i = db.documents.findIndex((d) => d.id === id && d.ownerId === ownerId);
+        if (i === -1) return null;
+        return db.documents.splice(i, 1)[0];
+      }, true),
+
+    claimNotification: (record, at, maxAttempts) =>
+      withDb((db) => {
+        const existing = db.notifications.find(
+          (n) => n.recipientId === record.recipientId && n.date === record.date && n.key === record.key,
+        );
+        const next = decideClaim(existing, record, at, maxAttempts);
+        if (!next) return null;
+        if (existing) Object.assign(existing, next);
+        else db.notifications.push(next);
+        return { ...next };
+      }, true),
+
+    finishNotification: (recipientId, date, key, status, at, errorCode) =>
+      withDb((db) => {
+        const n = db.notifications.find((x) => x.recipientId === recipientId && x.date === date && x.key === key);
+        if (!n) return;
+        n.status = status;
+        n.updatedAt = at;
+        if (status === "failed") n.lastErrorCode = errorCode ?? "UNKNOWN";
+        else delete n.lastErrorCode;
+      }, true),
+
+    listNotifications: (recipientId, date) =>
+      withDb((db) => db.notifications.filter((n) => n.recipientId === recipientId && n.date === date), false),
   };
 }
 
