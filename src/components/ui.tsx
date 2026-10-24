@@ -65,6 +65,7 @@ const NOTICES: Record<string, { tone: "ok" | "error"; text: string }> = {
   prescription_updated: { tone: "ok", text: "Prescription updated. The change was recorded in the patient’s activity log." },
   document_uploaded: { tone: "ok", text: "Document uploaded." },
   document_deleted: { tone: "ok", text: "Document deleted." },
+  missing_document: { tone: "error", text: "That document no longer exists." },
   error: { tone: "error", text: "Something went wrong. Please try again." },
 };
 

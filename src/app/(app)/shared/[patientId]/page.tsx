@@ -8,6 +8,7 @@ import { requireUser } from "../../../../lib/auth/current-user";
 import { getAccess } from "../../../../lib/access";
 import { nowInZone, formatRecordedAt, dateRange, formatWeekday } from "../../../../lib/dates";
 import { frequencyLabel, rangeLabel, timesLabel } from "../../../../lib/medicines/format";
+import { DOCUMENT_KINDS, humanSize } from "../../../../lib/documents/validation";
 import { getRepository } from "../../../../lib/repository";
 import { addDays } from "../../../../lib/dates";
 import { adherenceBreakdown, dosesForDate, historyForDate, medicineStatus } from "../../../../lib/schedule";
@@ -32,6 +33,7 @@ export default async function SharedPatientPage({ params, searchParams }: PagePr
 
   const timeZone = patient.timeZone ?? viewer.timeZone ?? "UTC";
   const { date: today, time: nowTime } = nowInZone(timeZone);
+  const docs = (await repo.listDocuments(patientId)).filter((d) => d.sharedWithCareTeam);
   const [medicines, logs, audit] = await Promise.all([
     repo.listMedicines(patientId),
     repo.listDoseLogs(patientId, addDays(today, -(DAYS - 1)), today),
@@ -119,6 +121,27 @@ export default async function SharedPatientPage({ params, searchParams }: PagePr
                     ) : null}
                   </div>
                 </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section aria-labelledby="docs-heading" className="mt-8">
+        <h2 id="docs-heading" className="font-display text-2xl text-ink">Documents shared with you</h2>
+        {docs.length === 0 ? (
+          <p className="mt-2 text-sm text-muted">{patient.name} hasn’t shared any documents.</p>
+        ) : (
+          <ul className="mt-2 divide-y divide-line rounded-lg border border-line bg-surface px-4">
+            {docs.map((d) => (
+              <li key={d.id} className="py-3 text-sm">
+                <p className="font-medium text-ink">{d.title}</p>
+                <p className="text-muted">{DOCUMENT_KINDS.find((k) => k.value === d.kind)?.label} · {humanSize(d.size)}</p>
+                <p className="mt-0.5">
+                  <a href={`/api/documents/${patientId}/${d.id}`} target="_blank" rel="noopener" className="text-brand underline underline-offset-4">View</a>
+                  {" · "}
+                  <a href={`/api/documents/${patientId}/${d.id}?download=1`} className="text-brand underline underline-offset-4">Download</a>
+                </p>
               </li>
             ))}
           </ul>

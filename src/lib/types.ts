@@ -128,7 +128,8 @@ export interface AuditEvent {
     | "prescription_updated"
     | "prescribed_medicine_edited_by_patient"
     | "document_shared"
-    | "document_unshared";
+    | "document_unshared"
+    | "document_viewed";
   /** Short, human-readable. Never contains tokens, passwords or credentials. */
   detail: string;
   at: string;
