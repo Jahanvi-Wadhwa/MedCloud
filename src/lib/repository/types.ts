@@ -63,7 +63,7 @@ export interface Repository {
     userId: string,
     patch: Partial<Pick<User, "timeZone" | "professional" | "reminders">>,
   ): Promise<User | null>;
-  /** Users who have email reminders switched on. The reminder worker's work list. */
+  /** Users who have reminder settings (own reminders and/or caregiver alerts). The reminder worker's work list. */
   listReminderUserIds(): Promise<string[]>;
 
   // --- Invitations and shares ----------------------------------------------------------------

@@ -9,7 +9,9 @@
     "lint": "eslint",
     "test": "tsx --test tests/*.test.ts",
     "typecheck": "tsc --noEmit",
-    "db:create-table": "node scripts/create-table.mjs"
+    "db:create-table": "node scripts/create-table.mjs",
+    "reminders:run": "tsx scripts/run-reminders.ts",
+    "admin": "tsx scripts/admin.ts"
   },
   "dependencies": {
     "@aws-sdk/client-dynamodb": "^3.1155.0",

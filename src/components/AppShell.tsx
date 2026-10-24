@@ -15,7 +15,7 @@ export async function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="flex flex-1 flex-col">
-      <TimeZoneSync current={today.timeZone} />
+      <TimeZoneSync current={today.timeZone} stored={user.timeZone} />
       <header className="border-b border-line bg-surface">
         <div className="mx-auto flex w-full max-w-5xl flex-wrap items-center justify-between gap-x-6 gap-y-2 px-5 py-3">
           <div className="flex flex-wrap items-center gap-x-6 gap-y-2">

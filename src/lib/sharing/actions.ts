@@ -101,6 +101,15 @@ export async function inviteAction(_prev: InviteState, formData: FormData): Prom
   }
 }
 
+/** The reminder worker only looks at users that have reminder settings, so create defaults when alerts are consented. */
+async function ensureMonitored(patientId: string): Promise<void> {
+  const repo = getRepository();
+  const patient = await repo.findUserById(patientId);
+  if (patient && !patient.reminders) {
+    await repo.updateUser(patientId, { reminders: { emailEnabled: false, missedAfterMinutes: 60 } });
+  }
+}
+
 export async function revokeInvitationAction(formData: FormData): Promise<void> {
   const user = await requireUser();
   const id = String(formData.get("id") ?? "");
@@ -152,6 +161,7 @@ export async function setAlertAction(formData: FormData): Promise<void> {
   const repo = getRepository();
   const updated = await repo.setShareAlert(user.id, granteeId, kind, enabled);
   if (updated) {
+    if (enabled) await ensureMonitored(user.id);
     const grantee = await repo.findUserById(granteeId);
     await repo.appendAudit({
       patientId: user.id,
@@ -185,6 +195,7 @@ export async function acceptInvitationAction(formData: FormData): Promise<void> 
     status: "active",
     createdAt: now,
   });
+  if (invitation.kind === "caregiver" && invitation.alertOnMissed) await ensureMonitored(invitation.patientId);
   await repo.appendAudit({
     patientId: invitation.patientId,
     actorId: user.id,

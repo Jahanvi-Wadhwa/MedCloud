@@ -112,8 +112,10 @@ function contract(label: string, make: () => Promise<Repository>) {
       assert.equal(u?.timeZone, "Asia/Calcutta");
       assert.ok((await repo.listReminderUserIds()).includes(alice));
       assert.ok(!(await repo.listReminderUserIds()).includes(bob));
-      await repo.updateUser(alice, { reminders: { emailEnabled: false, missedAfterMinutes: 60 } });
-      assert.ok(!(await repo.listReminderUserIds()).includes(alice));
+      // turning own reminders off keeps the user listed: caregiver alerts may still apply
+      await repo.updateUser(alice, { reminders: { emailEnabled: false, missedAfterMinutes: 30 } });
+      assert.ok((await repo.listReminderUserIds()).includes(alice));
+      assert.equal((await repo.findUserById(alice))?.reminders?.missedAfterMinutes, 30);
       assert.equal(await repo.updateUser("no-such-user", { timeZone: "UTC" }), null);
       assert.equal((await repo.findUserById(alice))?.passwordHash, "x"); // untouched
     });

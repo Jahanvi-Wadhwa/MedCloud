@@ -194,7 +194,7 @@ export function createLocalJsonRepository(
       }, true),
 
     listReminderUserIds: () =>
-      withDb((db) => db.users.filter((u) => u.reminders?.emailEnabled).map((u) => u.id), false),
+      withDb((db) => db.users.filter((u) => u.reminders).map((u) => u.id), false),
 
     createInvitation: (invitation) =>
       withDb((db) => {

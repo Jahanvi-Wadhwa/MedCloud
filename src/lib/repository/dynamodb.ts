@@ -271,7 +271,7 @@ export function createDynamoRepository(options: DynamoOptions): Repository {
         throw err;
       }
       const registry = { pk: "REMINDERS", sk: userKey(userId) };
-      if (updated.reminders?.emailEnabled) {
+      if (updated.reminders) {
         await client.send(new PutCommand({ TableName, Item: registry }));
       } else {
         await client.send(new DeleteCommand({ TableName, Key: registry }));
