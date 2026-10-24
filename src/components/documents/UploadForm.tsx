@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { uploadDocumentAction, type UploadState } from "../../lib/documents/actions";
 import { DOCUMENT_KINDS, MAX_DOCUMENT_BYTES } from "../../lib/documents/validation";
 import { FormError } from "../auth/fields";
@@ -11,6 +11,7 @@ const input =
 
 export function UploadForm() {
   const [state, action, pending] = useActionState<UploadState, FormData>(uploadDocumentAction, {});
+  const [tooBig, setTooBig] = useState(false);
   const err = (f: string) => (state.field === f ? state.error : undefined);
   return (
     <form action={action} className="space-y-4" encType="multipart/form-data">
@@ -32,12 +33,13 @@ export function UploadForm() {
       <div>
         <label htmlFor="doc-file" className="mb-1.5 block text-sm font-medium text-ink">File</label>
         <input id="doc-file" name="file" type="file" required accept="application/pdf,image/png,image/jpeg,.pdf,.png,.jpg,.jpeg" disabled={pending}
-          aria-invalid={err("file") ? true : undefined} aria-describedby="doc-file-hint" className={`${input} file:mr-3 file:rounded file:border-0 file:bg-brand-soft file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-brand-strong`} />
-        <p id="doc-file-hint" className={`mt-1.5 text-sm ${err("file") ? "text-missed" : "text-muted"}`}>
-          {err("file") ?? `PDF, PNG or JPEG, up to ${MAX_DOCUMENT_BYTES / 1024 / 1024} MB.`}
+          onChange={(e) => setTooBig((e.target.files?.[0]?.size ?? 0) > MAX_DOCUMENT_BYTES)}
+          aria-invalid={err("file") || tooBig ? true : undefined} aria-describedby="doc-file-hint" className={`${input} file:mr-3 file:rounded file:border-0 file:bg-brand-soft file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-brand-strong`} />
+        <p id="doc-file-hint" className={`mt-1.5 text-sm ${err("file") || tooBig ? "text-missed" : "text-muted"}`}>
+          {tooBig ? `That file is too large. The limit is ${MAX_DOCUMENT_BYTES / 1024 / 1024} MB.` : err("file") ?? `PDF, PNG or JPEG, up to ${MAX_DOCUMENT_BYTES / 1024 / 1024} MB.`}
         </p>
       </div>
-      <button type="submit" disabled={pending} className={btnPrimary}>{pending ? "Uploading…" : "Upload"}</button>
+      <button type="submit" disabled={pending || tooBig} className={btnPrimary}>{pending ? "Uploading…" : "Upload"}</button>
     </form>
   );
 }

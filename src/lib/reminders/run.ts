@@ -139,7 +139,8 @@ export async function runReminders({ repo, notifier, now = new Date(), log = def
               date,
               time: dose.time,
               subject: `${user.name} may have missed a dose`,
-              text: `${user.name} has not recorded ${dose.name} (${dose.dosage}) scheduled for ${when}.\n\nYou receive this because ${user.name} chose to alert you. See details: ${appBaseUrl()}/shared/${user.id}`,
+              // Deliberately no medicine name or dose: email is not private, and a caregiver can sign in to see details.
+              text: `${user.name} has not recorded a dose scheduled for ${when}.\n\nYou receive this because ${user.name} chose to alert you. Sign in to see details: ${appBaseUrl()}/shared/${user.id}`,
             });
           }
         }

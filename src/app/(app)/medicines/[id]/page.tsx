@@ -9,7 +9,7 @@ import { requireUser } from "../../../../lib/auth/current-user";
 import { addDays, dateRange, formatWeekday } from "../../../../lib/dates";
 import { frequencyLabel, rangeLabel, timesLabel } from "../../../../lib/medicines/format";
 import { getRepository } from "../../../../lib/repository";
-import { historyForDate, medicineStatus } from "../../../../lib/schedule";
+import { adherenceBreakdown, historyForDate, medicineStatus } from "../../../../lib/schedule";
 import { getTodayData } from "../../../../lib/today";
 
 export const instant = false;
@@ -25,7 +25,9 @@ export default async function MedicinePage({ params, searchParams }: PageProps<"
 
   const { today, nowTime, timeZone } = await getTodayData(user.id);
   const from = addDays(today, -6);
-  const logs = (await getRepository().listDoseLogs(user.id, from, today)).filter((l) => l.medicineId === id);
+  const logs30 = (await getRepository().listDoseLogs(user.id, addDays(today, -29), today)).filter((l) => l.medicineId === id);
+  const logs = logs30.filter((l) => l.date >= from);
+  const adh = adherenceBreakdown([medicine], logs30, today, nowTime, 30).totals;
   const recent = dateRange(from, today)
     .reverse()
     .map((date) => ({ date, doses: historyForDate([medicine], logs, date, today, nowTime) }))
@@ -50,6 +52,12 @@ export default async function MedicinePage({ params, searchParams }: PageProps<"
           {medicine.notes ? <div className="sm:col-span-2"><dt className="text-muted">Notes</dt><dd className="mt-1 whitespace-pre-wrap text-ink">{medicine.notes}</dd></div> : null}
         </dl>
       </div>
+
+      <p className="mt-4 text-sm text-muted" aria-live="polite">
+        {adh.counted === 0
+          ? "No doses of this medicine have come due in the last 30 days."
+          : `Last 30 days: ${adh.percent}% of due doses taken (${adh.taken} taken, ${adh.skipped} skipped, ${adh.missed} missed).`}
+      </p>
 
       <section aria-labelledby="recent-heading" className="mt-8">
         <h2 id="recent-heading" className="font-display text-2xl text-ink">Last 7 days</h2>

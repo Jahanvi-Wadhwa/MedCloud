@@ -5,7 +5,8 @@ import { DoseRow } from "../../../components/doses/DoseRow";
 import { EmptyState } from "../../../components/ui";
 import { getRepository } from "../../../lib/repository";
 import { addDays, formatTime, formatWeekday } from "../../../lib/dates";
-import { adherence, medicineStatus, summarize, upcomingDoses } from "../../../lib/schedule";
+import { AdherencePanel } from "../../../components/AdherencePanel";
+import { adherenceBreakdown, medicineStatus, summarize, upcomingDoses } from "../../../lib/schedule";
 import { getTodayData } from "../../../lib/today";
 
 export const instant = false;
@@ -27,7 +28,8 @@ export default async function DashboardPage() {
   const { medicines, doses, today, nowTime, timeZone } = await getTodayData(user.id);
   const week = await repo.listDoseLogs(user.id, addDays(today, -6), addDays(today, 7));
   const summary = summarize(doses);
-  const adh = adherence(medicines, week, today, nowTime, 7);
+  const breakdown = adherenceBreakdown(medicines, week, today, nowTime, 7);
+  const adh = breakdown.totals;
   const upcoming = upcomingDoses(medicines, week, today, nowTime, 5);
   const active = medicines.filter((m) => medicineStatus(m, today) === "active").length;
   const firstName = user.name.split(" ")[0];
@@ -95,6 +97,13 @@ export default async function DashboardPage() {
           </section>
         </>
       )}
+
+      {medicines.length > 0 ? (
+        <div className="mt-8">
+          <AdherencePanel breakdown={breakdown} days={7} today={today} />
+          <p className="mt-2 text-sm"><Link href="/history" className="text-brand underline underline-offset-4">See full history and filters</Link></p>
+        </div>
+      ) : null}
 
       <p className="mt-8 text-xs text-muted">
         Storage: {repo.description}.{" "}

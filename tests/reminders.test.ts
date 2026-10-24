@@ -76,6 +76,19 @@ async function world(make: Make) {
 }
 
 for (const [label, make] of backends) describe(`reminder worker (${label})`, () => {
+  it("keeps medicine names and doses out of caregiver alerts but not the patient's own reminder", async () => {
+    const { repo, cara, pat } = await world(make); const n = recorder();
+    await runReminders({ repo, notifier: n, now: at("04:00"), log: () => undefined }); // 09:30 local: reminder + alert (1 h late)
+    const own = n.sent.filter((m) => m.to === "pat@example.com");
+    const alert = n.sent.filter((m) => m.to === "cara@example.com");
+    assert.equal(own.length, 1);
+    assert.equal(alert.length, 1);
+    assert.match(own[0].text, /Metformin/);
+    assert.doesNotMatch(alert[0].text, /Metformin|500 mg/);
+    assert.match(alert[0].text, /Pat has not recorded a dose/);
+    void cara; void pat;
+  });
+
   it("does nothing before the dose is due", async () => {
     const { repo } = await world(make); const n = recorder();
     const r = await runReminders({ repo, notifier: n, now: at("02:00"), log: () => undefined }); // 07:30 local

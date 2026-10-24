@@ -24,7 +24,7 @@ export default async function DocumentsPage({ searchParams }: PageProps<"/docume
   return (
     <>
       <Notice code={notice} />
-      <PageHeading title="Documents" subtitle="Keep prescriptions and medical reports in one private place. Only you can open them unless you share a document with your care team." />
+      <PageHeading title="Documents" subtitle="Keep prescriptions and medical reports in one private place. Only you can open them unless you share a document with your care team (the caregivers, doctors and pharmacists you’ve invited)." />
 
       <section aria-labelledby="upload-heading" className="rounded-lg border border-line bg-surface p-5">
         <h2 id="upload-heading" className="font-display text-xl text-ink">Upload a document</h2>

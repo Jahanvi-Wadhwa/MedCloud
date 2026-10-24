@@ -5,7 +5,8 @@ import { EmptyState, PageHeading, btnSecondary } from "../../../components/ui";
 import { requireUser } from "../../../lib/auth/current-user";
 import { addDays, dateRange, formatWeekday } from "../../../lib/dates";
 import { getRepository } from "../../../lib/repository";
-import { adherence, historyForDate, type DoseState } from "../../../lib/schedule";
+import { AdherencePanel } from "../../../components/AdherencePanel";
+import { adherenceBreakdown, historyForDate, type DoseState } from "../../../lib/schedule";
 import { getTodayData } from "../../../lib/today";
 
 export const instant = false;
@@ -31,7 +32,7 @@ export default async function HistoryPage({ searchParams }: PageProps<"/history"
   const from = addDays(today, -(days - 1));
   const logs = await getRepository().listDoseLogs(user.id, from, today);
   const scope = medicine ? [medicine] : medicines;
-  const adh = adherence(scope, logs, today, nowTime, days);
+  const breakdown = adherenceBreakdown(scope, logs, today, nowTime, days);
 
   const groups = dateRange(from, today)
     .reverse()
@@ -76,11 +77,9 @@ export default async function HistoryPage({ searchParams }: PageProps<"/history"
             <Link href="/history" className="py-2.5 text-sm text-brand underline underline-offset-4">Reset</Link>
           </form>
 
-          <p className="mb-5 text-sm text-muted" aria-live="polite">
-            {adh.counted === 0
-              ? "No doses have come due in this period."
-              : `Adherence: ${adh.percent}% — ${adh.taken} taken, ${adh.skipped} skipped, ${adh.missed} missed of ${adh.counted} doses.`}
-          </p>
+          <div className="mb-8">
+            <AdherencePanel breakdown={breakdown} days={days} today={today} />
+          </div>
 
           {groups.length === 0 ? (
             <EmptyState title="Nothing to show">No doses match these filters.</EmptyState>
