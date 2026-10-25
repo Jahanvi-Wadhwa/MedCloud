@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useState, useTransition } from "react";
 import { inviteAction, type InviteState } from "../../lib/sharing/actions";
 import { btnPrimary } from "../ui";
 
@@ -8,11 +8,22 @@ const input =
   "block w-full rounded-md border border-line bg-surface px-3.5 py-2.5 text-base text-ink focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/25";
 
 export function InviteForm({ canInviteProfessional }: { canInviteProfessional: boolean }) {
-  const [state, formAction, pending] = useActionState<InviteState, FormData>(inviteAction, {});
+  const [state, formAction, actionPending] = useActionState<InviteState, FormData>(inviteAction, {});
+  const [transitionPending, startTransition] = useTransition();
+  const pending = actionPending || transitionPending;
   const [kind, setKind] = useState("caregiver");
 
+  // Submitting through a transition (instead of form action=) stops React from resetting the form
+  // afterwards, which would snap the controlled "They are a" select back to its first option while
+  // `kind` still says "professional" and the wrong set of options stays on screen.
+  function onSubmit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const data = new FormData(e.currentTarget);
+    startTransition(() => formAction(data));
+  }
+
   return (
-    <form action={formAction} className="space-y-4" aria-describedby="invite-status">
+    <form onSubmit={onSubmit} className="space-y-4" aria-describedby="invite-status">
       <div className="grid gap-4 sm:grid-cols-2">
         <div>
           <label htmlFor="invite-email" className="mb-1.5 block text-sm font-medium text-ink">Their email address</label>

@@ -11,7 +11,8 @@
     "typecheck": "tsc --noEmit",
     "db:create-table": "node scripts/create-table.mjs",
     "reminders:run": "tsx scripts/run-reminders.ts",
-    "admin": "tsx scripts/admin.ts"
+    "admin": "tsx scripts/admin.ts",
+    "e2e": "node e2e/run.mjs"
   },
   "dependencies": {
     "@aws-sdk/client-dynamodb": "^3.1155.0",
@@ -35,6 +36,7 @@
     "dynalite": "^4.0.0",
     "eslint": "^9",
     "eslint-config-next": "16.4.2",
+    "playwright-core": "^1.64.1",
     "tailwindcss": "^4",
     "tsx": "^4.23.15",
     "typescript": "^5"
