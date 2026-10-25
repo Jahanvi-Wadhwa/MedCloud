@@ -2,16 +2,29 @@
   "Version": "2012-10-17",
   "Statement": [
     {
-      "Sid": "MedCloudTableAccessOnly",
+      "Sid": "MedCloudTableOnly",
       "Effect": "Allow",
       "Action": [
         "dynamodb:GetItem",
         "dynamodb:PutItem",
+        "dynamodb:UpdateItem",
         "dynamodb:DeleteItem",
         "dynamodb:Query",
         "dynamodb:BatchWriteItem"
       ],
       "Resource": "arn:aws:dynamodb:REGION:ACCOUNT_ID:table/medcloud"
+    },
+    {
+      "Sid": "OptionalPrivateDocumentBucket_OnlyIfDOCUMENT_STORE_is_s3",
+      "Effect": "Allow",
+      "Action": ["s3:PutObject", "s3:GetObject", "s3:DeleteObject"],
+      "Resource": "arn:aws:s3:::YOUR-PRIVATE-BUCKET/*"
+    },
+    {
+      "Sid": "OptionalEmail_OnlyIfNOTIFY_CHANNEL_is_ses",
+      "Effect": "Allow",
+      "Action": ["ses:SendEmail"],
+      "Resource": "arn:aws:ses:REGION:ACCOUNT_ID:identity/YOUR-VERIFIED-SENDER"
     }
   ]
 }
