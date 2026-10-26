@@ -61,7 +61,7 @@ export interface Repository {
   /** Updates only the listed profile fields. Keeps the reminder registry in sync. Null if no such user. */
   updateUser(
     userId: string,
-    patch: Partial<Pick<User, "timeZone" | "professional" | "reminders">>,
+    patch: Partial<Pick<User, "timeZone" | "professional" | "reminders" | "emailVerifiedAt">>,
   ): Promise<User | null>;
   /** Users who have reminder settings (own reminders and/or caregiver alerts). The reminder worker's work list. */
   listReminderUserIds(): Promise<string[]>;

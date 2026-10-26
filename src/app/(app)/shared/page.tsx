@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { EmptyState, PageHeading } from "../../../components/ui";
+import { activeGrantsFor } from "../../../lib/access";
 import { requireUser } from "../../../lib/auth/current-user";
 import { addDays, nowInZone } from "../../../lib/dates";
 import { getRepository } from "../../../lib/repository";
@@ -12,8 +13,8 @@ export const metadata: Metadata = { title: "Shared with me — MedCloud", robots
 export default async function SharedPage() {
   const user = await requireUser();
   const repo = getRepository();
-  // The list is discovery only; each patient page re-checks the authoritative share record.
-  const shares = (await repo.listSharesByGrantee(user.id)).filter((s) => s.status === "active");
+  // The grantee-side index can be stale, so activeGrantsFor confirms each entry against the authoritative record.
+  const shares = await activeGrantsFor(user);
   const rows = (
     await Promise.all(
       shares.map(async (s) => {

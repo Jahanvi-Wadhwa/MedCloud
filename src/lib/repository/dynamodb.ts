@@ -49,6 +49,8 @@ export interface DynamoOptions {
   region: string;
   /** Only for DynamoDB Local / emulators. Leave unset for real AWS. */
   endpoint?: string;
+  /** Tests only: called before every command is sent, so a test can make a chosen write fail. */
+  beforeSend?: (command: unknown) => void | Promise<void>;
 }
 
 type Item<T> = T & { pk: string; sk: string };
@@ -81,6 +83,14 @@ export function createDynamoRepository(options: DynamoOptions): Repository {
     }),
     { marshallOptions: { removeUndefinedValues: true } },
   );
+  if (options.beforeSend) {
+    const hook = options.beforeSend;
+    const original = client.send.bind(client);
+    client.send = (async (command: unknown) => {
+      await hook(command);
+      return original(command as never);
+    }) as typeof client.send;
+  }
   const TableName = options.tableName;
 
   async function getItem<T>(pk: string, sk: string): Promise<T | null> {
@@ -255,7 +265,7 @@ export function createDynamoRepository(options: DynamoOptions): Repository {
       const user = await getItem<User>(userKey(userId), "PROFILE");
       if (!user) return null;
       const updated: User = { ...user };
-      for (const key of ["timeZone", "professional", "reminders"] as const) {
+      for (const key of ["timeZone", "professional", "reminders", "emailVerifiedAt"] as const) {
         if (patch[key] !== undefined) Object.assign(updated, { [key]: patch[key] });
       }
       try {
@@ -365,6 +375,10 @@ export function createDynamoRepository(options: DynamoOptions): Repository {
     },
 
     async revokeShare(patientId, granteeId, kind, at) {
+      // Two separate writes, NOT a transaction: the patient-side item is authoritative, the grantee-side
+      // copy is for discovery. Every access decision reads the authoritative item, so a failure after
+      // the first write can never grant access. It is safe to retry: if the first write already
+      // happened, the retry below finds it and rewrites the copy instead of reporting "nothing to do".
       let share: Share | null;
       try {
         const out = await client.send(
@@ -380,8 +394,12 @@ export function createDynamoRepository(options: DynamoOptions): Repository {
         );
         share = strip(out.Attributes as Item<Share>);
       } catch (err) {
-        if (err instanceof ConditionalCheckFailedException) return null;
-        throw err;
+        if (!(err instanceof ConditionalCheckFailedException)) throw err;
+        const authoritative = await getItem<Share>(userKey(patientId), shareSk(kind, granteeId));
+        if (!authoritative || authoritative.status !== "revoked") return null;
+        const copy = await getItem<Share>(`GRANTEE#${granteeId}`, granteeSk(patientId, kind));
+        if (copy?.status === "revoked") return null; // fully revoked already
+        share = authoritative; // an earlier attempt died between the two writes: finish it
       }
       if (share) {
         await client.send(

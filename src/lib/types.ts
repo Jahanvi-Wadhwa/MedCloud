@@ -24,6 +24,8 @@ export interface User {
   /** Set only by redeeming an administrator-issued activation code. Never by self-selection. */
   professional?: { role: ProfessionalRole; activatedAt: string };
   reminders?: ReminderSettings;
+  /** Set only after the owner opened a link that was actually emailed to this address. Never set by sign-up. */
+  emailVerifiedAt?: string;
 }
 
 export interface Medicine {

@@ -28,3 +28,19 @@ export async function resolveAccess(repo: Repository, viewer: Viewer, patientId:
   if (share?.status === "active") return { kind: "caregiver", share, canPrescribe: false };
   return null;
 }
+
+/**
+ * The shares a grantee may currently use, for the "Shared with me" list. The grantee-side copy is only
+ * a discovery index and can be stale (for example after a failed second write on revoke), so each
+ * entry is confirmed against the authoritative patient-side record before anything is shown.
+ * Returns the authoritative records, never the copies.
+ */
+export async function listActiveGrants(repo: Repository, granteeId: string): Promise<Share[]> {
+  const copies = await repo.listSharesByGrantee(granteeId);
+  const confirmed = await Promise.all(
+    copies
+      .filter((c) => c.status === "active")
+      .map((c) => repo.getShare(c.patientId, granteeId, c.kind)),
+  );
+  return confirmed.filter((s): s is Share => s !== null && s.status === "active");
+}

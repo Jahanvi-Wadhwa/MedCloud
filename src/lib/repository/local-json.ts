@@ -187,7 +187,7 @@ export function createLocalJsonRepository(
       withDb((db) => {
         const user = db.users.find((u) => u.id === userId);
         if (!user) return null;
-        for (const key of ["timeZone", "professional", "reminders"] as const) {
+        for (const key of ["timeZone", "professional", "reminders", "emailVerifiedAt"] as const) {
           if (key in patch && patch[key] !== undefined) Object.assign(user, { [key]: patch[key] });
         }
         return user;
