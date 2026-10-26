@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { EmptyState, MedicineBadge, Notice, PageHeading, btnPrimary, btnSecondary } from "../../../components/ui";
+import { SourceNote } from "../../../components/ui-extra";
 import { requireUser } from "../../../lib/auth/current-user";
 import { frequencyLabel, rangeLabel, timesLabel } from "../../../lib/medicines/format";
 import { medicineStatus, type MedicineStatus } from "../../../lib/schedule";
@@ -75,6 +76,7 @@ export default async function MedicinesPage({ searchParams }: PageProps<"/medici
                       <span className="text-muted"> · {m.dosage}</span>
                       <p className="mt-1 text-sm text-muted">{frequencyLabel(m.frequency)} at {timesLabel(m.times)}</p>
                       <p className="text-sm text-muted">{rangeLabel(m)}</p>
+                      <div className="mt-1.5"><SourceNote source={m.source} prescribedBy={m.prescribedBy} /></div>
                     </div>
                     <div className="flex items-center gap-3">
                       <MedicineBadge status={medicineStatus(m, today)} />

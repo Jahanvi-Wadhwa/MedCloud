@@ -136,16 +136,17 @@ export function summarize(doses: ScheduledDose[]): DaySummary {
 }
 
 export interface Adherence {
-  /** Doses whose time has already come: taken + skipped + missed + overdue/due. */
+  /** Doses that are resolved or overdue: taken + skipped + missed. Pending (upcoming / due) doses are not counted. */
   counted: number;
   taken: number;
   skipped: number;
+  /** Unrecorded doses whose due window has passed (earlier days, or today and overdue). */
   missed: number;
-  /** Whole percent of counted doses that were taken, or null when nothing was counted. */
+  /** Whole percent of counted doses that were taken (skipped counts as not taken), or null when nothing was counted. */
   percent: number | null;
 }
 
-/** Adherence over the `days` days ending on `today` (inclusive), counting only doses whose time has arrived. */
+/** Adherence over the `days` days ending on `today` (inclusive). */
 export function adherence(
   medicines: Medicine[],
   logs: DoseLog[],
@@ -153,18 +154,83 @@ export function adherence(
   nowTime: string,
   days: number,
 ): Adherence {
-  const result: Adherence = { counted: 0, taken: 0, skipped: 0, missed: 0, percent: null };
+  return adherenceBreakdown(medicines, logs, today, nowTime, days).totals;
+}
+
+export interface DayBreakdown {
+  date: string;
+  taken: number;
+  skipped: number;
+  missed: number;
+  /** Not yet resolved: upcoming, or due and still inside the due window. */
+  pending: number;
+}
+
+export interface MedicineBreakdown {
+  medicineId: string;
+  name: string;
+  taken: number;
+  skipped: number;
+  missed: number;
+  percent: number | null;
+}
+
+export interface Breakdown {
+  totals: Adherence;
+  /** Oldest first. */
+  perDay: DayBreakdown[];
+  perMedicine: MedicineBreakdown[];
+}
+
+/**
+ * One consistent accounting of every scheduled dose in the period:
+ *  taken / skipped: what the user recorded.
+ *  missed:  nothing recorded and the due window has passed ("missed" or "overdue").
+ *  pending: not recorded yet but not missed either ("upcoming", or "due" within the window).
+ * A future dose is never missed and a skipped dose is never reported as missed.
+ */
+export function adherenceBreakdown(
+  medicines: Medicine[],
+  logs: DoseLog[],
+  today: string,
+  nowTime: string,
+  days: number,
+): Breakdown {
+  const totals: Adherence = { counted: 0, taken: 0, skipped: 0, missed: 0, percent: null };
+  const perDay: DayBreakdown[] = [];
+  const per = new Map<string, MedicineBreakdown>();
   for (const date of dateRange(addDays(today, -(days - 1)), today)) {
-    for (const d of dosesForDate(medicines, logs, date, today, nowTime)) {
-      if (d.state === "upcoming") continue;
-      result.counted += 1;
-      if (d.state === "taken") result.taken += 1;
-      else if (d.state === "skipped") result.skipped += 1;
-      else result.missed += 1; // missed, overdue, or due and still unrecorded
+    const day: DayBreakdown = { date, taken: 0, skipped: 0, missed: 0, pending: 0 };
+    for (const d of historyForDate(medicines, logs, date, today, nowTime)) {
+      const m =
+        per.get(d.medicineId) ?? { medicineId: d.medicineId, name: d.name, taken: 0, skipped: 0, missed: 0, percent: null };
+      per.set(d.medicineId, m);
+      if (d.state === "taken") {
+        day.taken++;
+        m.taken++;
+      } else if (d.state === "skipped") {
+        day.skipped++;
+        m.skipped++;
+      } else if (d.state === "missed" || d.state === "overdue") {
+        day.missed++;
+        m.missed++;
+      } else {
+        day.pending++;
+      }
     }
+    totals.taken += day.taken;
+    totals.skipped += day.skipped;
+    totals.missed += day.missed;
+    perDay.push(day);
   }
-  if (result.counted > 0) result.percent = Math.round((result.taken / result.counted) * 100);
-  return result;
+  totals.counted = totals.taken + totals.skipped + totals.missed;
+  if (totals.counted > 0) totals.percent = Math.round((totals.taken / totals.counted) * 100);
+  const perMedicine = [...per.values()].sort((a, b) => a.name.localeCompare(b.name));
+  for (const m of perMedicine) {
+    const c = m.taken + m.skipped + m.missed;
+    m.percent = c > 0 ? Math.round((m.taken / c) * 100) : null;
+  }
+  return { totals, perDay, perMedicine };
 }
 
 export type MedicineStatus = "active" | "upcoming" | "ended";

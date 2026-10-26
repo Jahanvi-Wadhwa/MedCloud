@@ -7,13 +7,20 @@ const LINKS = [
   { href: "/dashboard", label: "Today" },
   { href: "/medicines", label: "Medicines" },
   { href: "/history", label: "History" },
+  { href: "/documents", label: "Documents" },
+  { href: "/sharing", label: "Care team" },
 ];
 
-export function NavLinks() {
+export function NavLinks({ showShared, professional = false }: { showShared: boolean; professional?: boolean }) {
   const pathname = usePathname();
+  const links = [
+    ...LINKS,
+    ...(showShared ? [{ href: "/shared", label: professional ? "Patients" : "Shared with me" }] : []),
+    { href: "/settings/reminders", label: "Reminders" },
+  ];
   return (
-    <nav aria-label="Main" className="flex gap-1">
-      {LINKS.map((l) => {
+    <nav aria-label="Main" className="flex flex-wrap gap-1">
+      {links.map((l) => {
         const active = pathname === l.href || pathname.startsWith(`${l.href}/`);
         return (
           <Link

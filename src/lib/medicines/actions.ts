@@ -8,6 +8,7 @@ import { addDays, isValidDate, TIME_RE } from "../dates";
 import { getRepository } from "../repository";
 import type { DoseStatus, Medicine } from "../types";
 import { dosesForDate } from "../schedule";
+import { describeChanges } from "../prescribing/rules";
 import {
   readMedicineForm,
   validateMedicine,
@@ -75,6 +76,17 @@ export async function updateMedicineAction(
       trackFrom: scheduleChanged ? today : existing.trackFrom,
     });
     if (!updated) return { error: "That medicine no longer exists.", values };
+    // A prescribed medicine edited by the patient is no longer "as prescribed": the update above
+    // dropped the prescriber, and the care team can see that in the activity log.
+    if (existing.source === "professional") {
+      await repo.appendAudit({
+        patientId: user.id,
+        actorId: user.id,
+        actorName: user.name,
+        action: "prescribed_medicine_edited_by_patient",
+        detail: `${user.name} edited ${existing.name}, prescribed by ${existing.prescribedBy?.name ?? "a professional"}: ${describeChanges(existing, result.value).join("; ") || "no field changes"}. It is now shown as patient-entered.`.slice(0, 500),
+      });
+    }
   } catch (err) {
     console.error("[medicines] update failed:", err);
     return { error: GENERIC_ERROR, values };
@@ -88,8 +100,19 @@ export async function deleteMedicineAction(formData: FormData): Promise<void> {
   const id = String(formData.get("id") ?? "");
   let notice = "deleted";
   try {
-    const deleted = await getRepository().deleteMedicine(user.id, id);
+    const repo = getRepository();
+    const existing = await repo.getMedicine(user.id, id);
+    const deleted = await repo.deleteMedicine(user.id, id);
     if (!deleted) notice = "missing";
+    else if (existing?.source === "professional") {
+      await repo.appendAudit({
+        patientId: user.id,
+        actorId: user.id,
+        actorName: user.name,
+        action: "prescribed_medicine_edited_by_patient",
+        detail: `${user.name} deleted ${existing.name}, prescribed by ${existing.prescribedBy?.name ?? "a professional"}.`.slice(0, 500),
+      });
+    }
   } catch (err) {
     console.error("[medicines] delete failed:", err);
     notice = "error";

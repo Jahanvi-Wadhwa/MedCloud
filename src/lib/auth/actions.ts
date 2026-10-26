@@ -1,12 +1,16 @@
 "use server";
 
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { safeNext } from "./next";
 import { getRepository } from "../repository";
 import { DuplicateEmailError } from "../repository/errors";
 import type { FormState } from "./form-state";
 import { burnPasswordCheck, hashPassword, verifyPassword } from "./password";
 import { clearFailures, isRateLimited, recordFailure } from "./rate-limit";
 import { assertSessionConfigured, clearSession, createSession } from "./session";
+import { allowSignUp } from "./signup-limit";
+import { sendVerificationEmail } from "./verification-mail";
 import {
   normalizeEmail,
   normalizeName,
@@ -37,11 +41,18 @@ export async function signUp(_prev: FormState, formData: FormData): Promise<Form
   if (passwordError) fieldErrors.password = passwordError;
   if (Object.keys(fieldErrors).length > 0) return { fieldErrors, values };
 
+  if (!allowSignUp((await headers()).get("x-forwarded-for"))) {
+    return { error: "Too many accounts have been created from your network. Please try again later.", values };
+  }
+
   try {
     assertSessionConfigured(); // fail before creating an account we cannot sign in to
     const passwordHash = await hashPassword(password);
     const user = await getRepository().createUser({ name, email, passwordHash });
     await createSession(user.id);
+    // Best effort, and only when a real email channel exists. The address stays unverified until the
+    // owner opens the emailed link; a failure here must never block or fake anything.
+    await sendVerificationEmail(user).catch((e) => console.error("[auth] verification email failed:", (e as { name?: string }).name));
   } catch (err) {
     if (err instanceof DuplicateEmailError) {
       return {
@@ -52,7 +63,7 @@ export async function signUp(_prev: FormState, formData: FormData): Promise<Form
     console.error("[auth] sign-up failed:", err);
     return { error: serverErrorMessage(), values };
   }
-  redirect("/dashboard");
+  redirect(safeNext(formData.get("next")));
 }
 
 export async function signIn(_prev: FormState, formData: FormData): Promise<FormState> {
@@ -92,7 +103,7 @@ export async function signIn(_prev: FormState, formData: FormData): Promise<Form
     console.error("[auth] sign-in failed:", err);
     return { error: serverErrorMessage(), values };
   }
-  redirect("/dashboard");
+  redirect(safeNext(formData.get("next")));
 }
 
 export async function signOut(): Promise<void> {

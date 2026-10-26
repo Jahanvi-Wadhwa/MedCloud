@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { addDays, dateRange, isValidDate, nowInZone } from "../src/lib/dates";
-import { adherence, dosesForDate, historyForDate, medicineStatus, stateOf, summarize, upcomingDoses } from "../src/lib/schedule";
+import { adherence, adherenceBreakdown, dosesForDate, historyForDate, medicineStatus, stateOf, summarize, upcomingDoses } from "../src/lib/schedule";
 import type { DoseLog, Medicine } from "../src/lib/types";
 
 const med = (over: Partial<Medicine> = {}): Medicine => ({
@@ -80,6 +80,27 @@ describe("scheduling", () => {
     const a = adherence([med()], logs, "2026-10-22", "12:00", 2);
     // 21st: 2 counted (1 taken, 1 skipped); 22nd 08:00 taken, 20:00 not yet due.
     assert.deepEqual({ ...a }, { counted: 3, taken: 2, skipped: 1, missed: 0, percent: 67 });
+  });
+  it("does not count a dose inside its due window as missed, but does once overdue", () => {
+    // 08:00 dose: due until 09:00, overdue from 09:01.
+    const due = adherence([med({ times: ["08:00"] })], [], "2026-10-22", "08:30", 1);
+    assert.deepEqual({ ...due }, { counted: 0, taken: 0, skipped: 0, missed: 0, percent: null });
+    const overdue = adherence([med({ times: ["08:00"] })], [], "2026-10-22", "09:30", 1);
+    assert.equal(overdue.missed, 1);
+  });
+  it("breaks adherence down per day and per medicine without mixing missed, skipped and future", () => {
+    const m2 = med({ id: "m2", name: "Aspirin", times: ["09:00"] });
+    const logs = [log("2026-10-21", "08:00", "taken"), log("2026-10-21", "20:00", "skipped"), log("2026-10-22", "09:00", "taken", "m2")];
+    const b = adherenceBreakdown([med(), m2], logs, "2026-10-22", "12:00", 2);
+    assert.deepEqual(b.perDay, [
+      { date: "2026-10-21", taken: 1, skipped: 1, missed: 1, pending: 0 }, // Aspirin 21st unrecorded -> missed
+      { date: "2026-10-22", taken: 1, skipped: 0, missed: 1, pending: 1 }, // Metformin 08:00 overdue; 20:00 pending
+    ]);
+    assert.deepEqual({ ...b.totals }, { counted: 5, taken: 2, skipped: 1, missed: 2, percent: 40 });
+    assert.deepEqual(b.perMedicine.map((x) => [x.name, x.taken, x.skipped, x.missed, x.percent]), [
+      ["Aspirin", 1, 0, 1, 50],
+      ["Metformin", 1, 1, 1, 33],
+    ]);
   });
   it("reports null adherence when nothing has come due", () => {
     assert.equal(adherence([med()], [], "2026-10-01", "00:00", 1).percent, null);

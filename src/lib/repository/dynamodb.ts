@@ -7,9 +7,22 @@ import {
   GetCommand,
   PutCommand,
   QueryCommand,
+  UpdateCommand,
 } from "@aws-sdk/lib-dynamodb";
-import type { DoseLog, Medicine, User } from "../types";
+import type {
+  AuditEvent,
+  DoseLog,
+  Invitation,
+  Medicine,
+  NotificationRecord,
+  ProfessionalCode,
+  Share,
+  ShareKind,
+  StoredDocument,
+  User,
+} from "../types";
 import { DuplicateEmailError } from "./errors";
+import { decideClaim } from "./notification-claim";
 import type { Repository } from "./types";
 
 /**
@@ -21,12 +34,23 @@ import type { Repository } from "./types";
  *   USER#<id>          MED#<medicineId>                    Medicine
  *   USER#<id>          DOSE#<date>#<HH:mm>#<medicineId>    DoseLog (one per dose, so no duplicates)
  *   EMAIL#<lowercase>  EMAIL                               { userId }  (unique-email lock)
+ *   USER#<patient>     INVITE#<id>                         Invitation
+ *   INVITE#<sha256>    INVITE                              { patientId, id }  (token lookup)
+ *   USER#<patient>     SHARE#<kind>#<granteeId>            Share  (authoritative)
+ *   GRANTEE#<grantee>  SHARE#<patientId>#<kind>            Share  (copy, discovery only)
+ *   USER#<patient>     AUDIT#<iso>#<id>                    AuditEvent
+ *   USER#<owner>       DOC#<id>                            StoredDocument metadata
+ *   PROCODE#<sha256>   CODE                                ProfessionalCode
+ *   REMINDERS          USER#<id>                           reminder work list
+ *   NOTIF#<who>#<date> <key>                               NotificationRecord
  */
 export interface DynamoOptions {
   tableName: string;
   region: string;
   /** Only for DynamoDB Local / emulators. Leave unset for real AWS. */
   endpoint?: string;
+  /** Tests only: called before every command is sent, so a test can make a chosen write fail. */
+  beforeSend?: (command: unknown) => void | Promise<void>;
 }
 
 type Item<T> = T & { pk: string; sk: string };
@@ -35,6 +59,9 @@ const userKey = (userId: string) => `USER#${userId}`;
 const medSk = (id: string) => `MED#${id}`;
 const doseSk = (date: string, time: string, medicineId: string) => `DOSE#${date}#${time}#${medicineId}`;
 const emailKey = (email: string) => `EMAIL#${email.toLowerCase()}`;
+const shareSk = (kind: ShareKind, granteeId: string) => `SHARE#${kind}#${granteeId}`;
+const granteeSk = (patientId: string, kind: ShareKind) => `SHARE#${patientId}#${kind}`;
+const notifPk = (recipientId: string, date: string) => `NOTIF#${recipientId}#${date}`;
 
 function strip<T>(item: Item<T> | undefined): T | null {
   if (!item) return null;
@@ -56,6 +83,14 @@ export function createDynamoRepository(options: DynamoOptions): Repository {
     }),
     { marshallOptions: { removeUndefinedValues: true } },
   );
+  if (options.beforeSend) {
+    const hook = options.beforeSend;
+    const original = client.send.bind(client);
+    client.send = (async (command: unknown) => {
+      await hook(command);
+      return original(command as never);
+    }) as typeof client.send;
+  }
   const TableName = options.tableName;
 
   async function getItem<T>(pk: string, sk: string): Promise<T | null> {
@@ -224,6 +259,331 @@ export function createDynamoRepository(options: DynamoOptions): Repository {
         }),
       );
       return Boolean(Attributes);
+    },
+
+    async updateUser(userId, patch) {
+      const user = await getItem<User>(userKey(userId), "PROFILE");
+      if (!user) return null;
+      const updated: User = { ...user };
+      for (const key of ["timeZone", "professional", "reminders", "emailVerifiedAt"] as const) {
+        if (patch[key] !== undefined) Object.assign(updated, { [key]: patch[key] });
+      }
+      try {
+        await client.send(
+          new PutCommand({
+            TableName,
+            Item: { pk: userKey(userId), sk: "PROFILE", ...updated },
+            ConditionExpression: "attribute_exists(pk)",
+          }),
+        );
+      } catch (err) {
+        if (err instanceof ConditionalCheckFailedException) return null;
+        throw err;
+      }
+      const registry = { pk: "REMINDERS", sk: userKey(userId) };
+      if (updated.reminders) {
+        await client.send(new PutCommand({ TableName, Item: registry }));
+      } else {
+        await client.send(new DeleteCommand({ TableName, Key: registry }));
+      }
+      return updated;
+    },
+
+    async listReminderUserIds() {
+      const items = await queryAll({
+        KeyConditionExpression: "pk = :pk",
+        ExpressionAttributeValues: { ":pk": "REMINDERS" },
+      });
+      return items.map((i) => String(i.sk).replace(/^USER#/, ""));
+    },
+
+    async createInvitation(invitation) {
+      await client.send(
+        new PutCommand({ TableName, Item: { pk: userKey(invitation.patientId), sk: `INVITE#${invitation.id}`, ...invitation } }),
+      );
+      await client.send(
+        new PutCommand({
+          TableName,
+          Item: { pk: `INVITE#${invitation.tokenHash}`, sk: "INVITE", patientId: invitation.patientId, id: invitation.id },
+        }),
+      );
+      return invitation;
+    },
+
+    async getInvitationByTokenHash(tokenHash) {
+      const ref = await getItem<{ patientId: string; id: string }>(`INVITE#${tokenHash}`, "INVITE");
+      return ref ? getItem<Invitation>(userKey(ref.patientId), `INVITE#${ref.id}`) : null;
+    },
+
+    async listInvitations(patientId) {
+      const items = await queryAll({
+        KeyConditionExpression: "pk = :pk AND begins_with(sk, :p)",
+        ExpressionAttributeValues: { ":pk": userKey(patientId), ":p": "INVITE#" },
+      });
+      return (items as unknown as Item<Invitation>[])
+        .map((i) => strip(i)!)
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    },
+
+    async resolveInvitation(patientId, id, status, resolvedAt) {
+      try {
+        const out = await client.send(
+          new UpdateCommand({
+            TableName,
+            Key: { pk: userKey(patientId), sk: `INVITE#${id}` },
+            UpdateExpression: "SET #s = :new, resolvedAt = :at",
+            ConditionExpression: "attribute_exists(pk) AND #s = :pending",
+            ExpressionAttributeNames: { "#s": "status" },
+            ExpressionAttributeValues: { ":new": status, ":at": resolvedAt, ":pending": "pending" },
+            ReturnValues: "ALL_NEW",
+          }),
+        );
+        return strip(out.Attributes as Item<Invitation>);
+      } catch (err) {
+        if (err instanceof ConditionalCheckFailedException) return null;
+        throw err;
+      }
+    },
+
+    async upsertShare(share) {
+      // The patient-side item is authoritative; the grantee-side copy is only for discovery.
+      await client.send(
+        new PutCommand({ TableName, Item: { pk: userKey(share.patientId), sk: shareSk(share.kind, share.granteeId), ...share } }),
+      );
+      await client.send(
+        new PutCommand({ TableName, Item: { pk: `GRANTEE#${share.granteeId}`, sk: granteeSk(share.patientId, share.kind), ...share } }),
+      );
+      return share;
+    },
+
+    getShare: (patientId, granteeId, kind) => getItem<Share>(userKey(patientId), shareSk(kind, granteeId)),
+
+    async listSharesByPatient(patientId) {
+      const items = await queryAll({
+        KeyConditionExpression: "pk = :pk AND begins_with(sk, :p)",
+        ExpressionAttributeValues: { ":pk": userKey(patientId), ":p": "SHARE#" },
+      });
+      return (items as unknown as Item<Share>[]).map((i) => strip(i)!);
+    },
+
+    async listSharesByGrantee(granteeId) {
+      const items = await queryAll({
+        KeyConditionExpression: "pk = :pk AND begins_with(sk, :p)",
+        ExpressionAttributeValues: { ":pk": `GRANTEE#${granteeId}`, ":p": "SHARE#" },
+      });
+      return (items as unknown as Item<Share>[]).map((i) => strip(i)!);
+    },
+
+    async revokeShare(patientId, granteeId, kind, at) {
+      // Two separate writes, NOT a transaction: the patient-side item is authoritative, the grantee-side
+      // copy is for discovery. Every access decision reads the authoritative item, so a failure after
+      // the first write can never grant access. It is safe to retry: if the first write already
+      // happened, the retry below finds it and rewrites the copy instead of reporting "nothing to do".
+      let share: Share | null;
+      try {
+        const out = await client.send(
+          new UpdateCommand({
+            TableName,
+            Key: { pk: userKey(patientId), sk: shareSk(kind, granteeId) },
+            UpdateExpression: "SET #s = :revoked, revokedAt = :at",
+            ConditionExpression: "attribute_exists(pk) AND #s = :active",
+            ExpressionAttributeNames: { "#s": "status" },
+            ExpressionAttributeValues: { ":revoked": "revoked", ":at": at, ":active": "active" },
+            ReturnValues: "ALL_NEW",
+          }),
+        );
+        share = strip(out.Attributes as Item<Share>);
+      } catch (err) {
+        if (!(err instanceof ConditionalCheckFailedException)) throw err;
+        const authoritative = await getItem<Share>(userKey(patientId), shareSk(kind, granteeId));
+        if (!authoritative || authoritative.status !== "revoked") return null;
+        const copy = await getItem<Share>(`GRANTEE#${granteeId}`, granteeSk(patientId, kind));
+        if (copy?.status === "revoked") return null; // fully revoked already
+        share = authoritative; // an earlier attempt died between the two writes: finish it
+      }
+      if (share) {
+        await client.send(
+          new PutCommand({ TableName, Item: { pk: `GRANTEE#${granteeId}`, sk: granteeSk(patientId, kind), ...share } }),
+        );
+      }
+      return share;
+    },
+
+    async setShareAlert(patientId, granteeId, kind, alertOnMissed) {
+      let share: Share | null;
+      try {
+        const out = await client.send(
+          new UpdateCommand({
+            TableName,
+            Key: { pk: userKey(patientId), sk: shareSk(kind, granteeId) },
+            UpdateExpression: "SET alertOnMissed = :a",
+            ConditionExpression: "attribute_exists(pk) AND #s = :active",
+            ExpressionAttributeNames: { "#s": "status" },
+            ExpressionAttributeValues: { ":a": alertOnMissed, ":active": "active" },
+            ReturnValues: "ALL_NEW",
+          }),
+        );
+        share = strip(out.Attributes as Item<Share>);
+      } catch (err) {
+        if (err instanceof ConditionalCheckFailedException) return null;
+        throw err;
+      }
+      if (share) {
+        await client.send(
+          new PutCommand({ TableName, Item: { pk: `GRANTEE#${granteeId}`, sk: granteeSk(patientId, kind), ...share } }),
+        );
+      }
+      return share;
+    },
+
+    async appendAudit(event) {
+      const full: AuditEvent = { ...event, id: randomUUID(), at: now() };
+      await client.send(
+        new PutCommand({ TableName, Item: { pk: userKey(event.patientId), sk: `AUDIT#${full.at}#${full.id}`, ...full } }),
+      );
+      return full;
+    },
+
+    async listAudit(patientId, limit) {
+      const out = await client.send(
+        new QueryCommand({
+          TableName,
+          KeyConditionExpression: "pk = :pk AND begins_with(sk, :p)",
+          ExpressionAttributeValues: { ":pk": userKey(patientId), ":p": "AUDIT#" },
+          ScanIndexForward: false,
+          Limit: limit,
+        }),
+      );
+      return ((out.Items ?? []) as unknown as Item<AuditEvent>[]).map((i) => strip(i)!);
+    },
+
+    async createProfessionalCode(code) {
+      await client.send(new PutCommand({ TableName, Item: { pk: `PROCODE#${code.tokenHash}`, sk: "CODE", ...code } }));
+      return code;
+    },
+
+    async consumeProfessionalCode(tokenHash, userId, email, at) {
+      try {
+        const out = await client.send(
+          new UpdateCommand({
+            TableName,
+            Key: { pk: `PROCODE#${tokenHash}`, sk: "CODE" },
+            UpdateExpression: "SET #s = :used, usedBy = :u",
+            ConditionExpression: "attribute_exists(pk) AND #s = :pending AND expiresAt > :now AND email = :email",
+            ExpressionAttributeNames: { "#s": "status" },
+            ExpressionAttributeValues: {
+              ":used": "used",
+              ":u": userId,
+              ":pending": "pending",
+              ":now": at,
+              ":email": email.toLowerCase(),
+            },
+            ReturnValues: "ALL_NEW",
+          }),
+        );
+        return strip(out.Attributes as Item<ProfessionalCode>);
+      } catch (err) {
+        if (err instanceof ConditionalCheckFailedException) return null;
+        throw err;
+      }
+    },
+
+    async createDocument(doc) {
+      await client.send(new PutCommand({ TableName, Item: { pk: userKey(doc.ownerId), sk: `DOC#${doc.id}`, ...doc } }));
+      return doc;
+    },
+
+    async listDocuments(ownerId) {
+      const items = await queryAll({
+        KeyConditionExpression: "pk = :pk AND begins_with(sk, :p)",
+        ExpressionAttributeValues: { ":pk": userKey(ownerId), ":p": "DOC#" },
+      });
+      return (items as unknown as Item<StoredDocument>[])
+        .map((i) => strip(i)!)
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    },
+
+    getDocument: (ownerId, id) => getItem<StoredDocument>(userKey(ownerId), `DOC#${id}`),
+
+    async setDocumentShared(ownerId, id, shared) {
+      try {
+        const out = await client.send(
+          new UpdateCommand({
+            TableName,
+            Key: { pk: userKey(ownerId), sk: `DOC#${id}` },
+            UpdateExpression: "SET sharedWithCareTeam = :s",
+            ConditionExpression: "attribute_exists(pk)",
+            ExpressionAttributeValues: { ":s": shared },
+            ReturnValues: "ALL_NEW",
+          }),
+        );
+        return strip(out.Attributes as Item<StoredDocument>);
+      } catch (err) {
+        if (err instanceof ConditionalCheckFailedException) return null;
+        throw err;
+      }
+    },
+
+    async deleteDocument(ownerId, id) {
+      const { Attributes } = await client.send(
+        new DeleteCommand({ TableName, Key: { pk: userKey(ownerId), sk: `DOC#${id}` }, ReturnValues: "ALL_OLD" }),
+      );
+      return strip(Attributes as Item<StoredDocument> | undefined);
+    },
+
+    async claimNotification(record, at, maxAttempts) {
+      const Key = { pk: notifPk(record.recipientId, record.date), sk: record.key };
+      const { Item } = await client.send(new GetCommand({ TableName, Key }));
+      const existing = strip(Item as Item<NotificationRecord> | undefined) ?? undefined;
+      const next = decideClaim(existing, record, at, maxAttempts);
+      if (!next) return null;
+      try {
+        await client.send(
+          new PutCommand({
+            TableName,
+            Item: { ...Key, ...next },
+            ...(existing
+              ? {
+                  // Optimistic lock: only win if nobody changed the record since we read it.
+                  ConditionExpression: "attempts = :a AND updatedAt = :u AND #s = :st",
+                  ExpressionAttributeNames: { "#s": "status" },
+                  ExpressionAttributeValues: { ":a": existing.attempts, ":u": existing.updatedAt, ":st": existing.status },
+                }
+              : { ConditionExpression: "attribute_not_exists(pk)" }),
+          }),
+        );
+      } catch (err) {
+        if (err instanceof ConditionalCheckFailedException) return null;
+        throw err;
+      }
+      return next;
+    },
+
+    async finishNotification(recipientId, date, key, status, at, errorCode) {
+      await client.send(
+        new UpdateCommand({
+          TableName,
+          Key: { pk: notifPk(recipientId, date), sk: key },
+          UpdateExpression:
+            status === "failed"
+              ? "SET #s = :s, updatedAt = :at, lastErrorCode = :c"
+              : "SET #s = :s, updatedAt = :at REMOVE lastErrorCode",
+          ConditionExpression: "attribute_exists(pk)",
+          ExpressionAttributeNames: { "#s": "status" },
+          ExpressionAttributeValues:
+            status === "failed" ? { ":s": status, ":at": at, ":c": errorCode ?? "UNKNOWN" } : { ":s": status, ":at": at },
+        }),
+      ).catch((err) => {
+        if (!(err instanceof ConditionalCheckFailedException)) throw err;
+      });
+    },
+
+    async listNotifications(recipientId, date) {
+      const items = await queryAll({
+        KeyConditionExpression: "pk = :pk",
+        ExpressionAttributeValues: { ":pk": notifPk(recipientId, date) },
+      });
+      return (items as unknown as Item<NotificationRecord>[]).map((i) => strip(i)!);
     },
   };
 }

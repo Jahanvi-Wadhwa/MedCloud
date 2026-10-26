@@ -61,6 +61,11 @@ const NOTICES: Record<string, { tone: "ok" | "error"; text: string }> = {
   updated: { tone: "ok", text: "Medicine updated." },
   deleted: { tone: "ok", text: "Medicine and its dose history deleted." },
   missing: { tone: "error", text: "That medicine no longer exists." },
+  prescription_created: { tone: "ok", text: "Medicine prescribed. The change was recorded in the patient’s activity log." },
+  prescription_updated: { tone: "ok", text: "Prescription updated. The change was recorded in the patient’s activity log." },
+  document_uploaded: { tone: "ok", text: "Document uploaded." },
+  document_deleted: { tone: "ok", text: "Document deleted." },
+  missing_document: { tone: "error", text: "That document no longer exists." },
   error: { tone: "error", text: "Something went wrong. Please try again." },
 };
 

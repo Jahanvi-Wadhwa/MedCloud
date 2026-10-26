@@ -1,5 +1,6 @@
 import { jwtVerify } from "jose";
 import { NextResponse, type NextRequest } from "next/server";
+import { safeNext } from "./lib/auth/next";
 
 // Fast, optimistic gate: unauthenticated visitors get a real HTTP redirect before any page renders.
 // This is NOT the authorization layer. Every page and server action still calls requireUser(),
@@ -22,11 +23,31 @@ export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const isAuthPage = pathname === "/sign-in" || pathname === "/get-started";
   const signedIn = await hasValidSession(request);
-  if (!isAuthPage && !signedIn) return NextResponse.redirect(new URL("/sign-in", request.url));
-  if (isAuthPage && signedIn) return NextResponse.redirect(new URL("/dashboard", request.url));
+  if (!isAuthPage && !signedIn) {
+    const url = new URL("/sign-in", request.url);
+    const wanted = pathname + request.nextUrl.search;
+    if (safeNext(wanted, "") === wanted) url.searchParams.set("next", wanted);
+    return NextResponse.redirect(url);
+  }
+  if (isAuthPage && signedIn) {
+    return NextResponse.redirect(new URL(safeNext(request.nextUrl.searchParams.get("next")), request.url));
+  }
   return NextResponse.next();
 }
 
 export const config = {
-  matcher: ["/dashboard/:path*", "/medicines/:path*", "/history/:path*", "/sign-in", "/get-started"],
+  matcher: [
+    "/dashboard/:path*",
+    "/medicines/:path*",
+    "/history/:path*",
+    "/sharing/:path*",
+    "/shared/:path*",
+    "/documents/:path*",
+    "/settings/:path*",
+    "/invite/:path*",
+    "/professional/:path*",
+    "/verify-email/:path*",
+    "/sign-in",
+    "/get-started",
+  ],
 };

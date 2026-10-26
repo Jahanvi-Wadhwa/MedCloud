@@ -44,3 +44,6 @@ next-env.d.ts
 
 # Allow committing the placeholder template (the rule above ignores every .env* file)
 !.env.example
+
+e2e-*.png
+.data-e2e/
