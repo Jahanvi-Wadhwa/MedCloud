@@ -15,6 +15,7 @@ and update prescriptions, keep prescriptions and reports in private storage, and
 | Doctor/pharmacist access (admin-issued activation, patient-authorized, prescribing with audit) | Working. Verified locally. **No licence or prescription verification** |
 | Documents (upload, view, download, share, delete) | Working with **local folder storage**. The S3 adapter exists but is untested against real S3 |
 | Background email reminders and caregiver missed-dose alerts | Worker, deduplication, retries, consent and caps are working and tested. **Emails are simulated** (written to a local outbox file) until Amazon SES is configured. No SMS or push |
+| Email address verification | Groundwork only. Needs real email delivery (SES). With the local outbox, no address is ever marked verified, and no verification email is sent. When SES is on, unverified accounts cannot send invitations or switch on email reminders |
 | Amazon DynamoDB | Repository tested against an **emulator**. **Not tested against a real AWS account** |
 | Deployment | **Not deployed.** See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) |
 
@@ -60,9 +61,18 @@ See [.env.example](.env.example). Never commit `.env.local` or real values.
 | `NOTIFY_CHANNEL`, `EMAIL_FROM` | no | `outbox` (simulation, default) or `ses` |
 | `APP_BASE_URL` | no | public URL used in emailed links |
 | `CRON_SECRET` | for the reminder endpoint | 32+ characters; endpoint is disabled without it |
+| `TRUSTED_PROXY_HOPS` | no (default 0) | how many reverse proxies **you** run in front of the app; the client address is taken from the matching position at the **end** of `X-Forwarded-For`. 0 trusts no header. See below |
+| `SIGNUP_MAX_PER_CLIENT_PER_HOUR`, `SIGNUP_MAX_UNKNOWN_CLIENT_PER_HOUR`, `SIGNUP_MAX_PER_HOUR` | no | sign-up throttling: per known client (10), shared bucket when the client is unknown in production (10), overall (200). In memory, per process |
 | `MEDCLOUD_DATA_DIR` | no | where local data, documents and the outbox live |
 | `DEFAULT_TIME_ZONE`, `COOKIE_SECURE`, `DYNAMODB_ENDPOINT` | no | see `.env.example` |
 | `AWS_ACCESS_KEY_ID` etc. | local dev against real AWS only | prefer an instance role on a server |
+
+### Sign-up throttling and your proxy setup
+MedCloud does not know how you host it, and the Next.js server cannot see the caller's network address by itself, so it only believes `X-Forwarded-For` entries added by proxies **you** declare.
+- **No proxy (laptop, or a bare EC2 host on port 3000):** leave `TRUSTED_PROXY_HOPS` unset. In development (`npm run dev`) sign-ups are never limited per client. In production (`npm start`) everyone is "unknown" and shares **one** bucket of 10 sign-ups an hour (`SIGNUP_MAX_UNKNOWN_CLIENT_PER_HOUR`); raise it for a demo.
+- **One proxy that appends the client address (nginx with `$proxy_add_x_forwarded_for`, an ALB):** set `TRUSTED_PROXY_HOPS=1`, and make the app reachable **only** through the proxy, otherwise a caller can send the header themselves.
+- **Wrong count:** too low trusts a client-made value; too high makes the address unknown, which fails closed (the shared bucket), it never fails open.
+This was written without a deployed proxy in this project (see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md), which does not require one), so the proxy settings above are unverified against a real proxy. The limits are in memory per process (see the security review, M3).
 
 ## Tests and checks
 ```powershell

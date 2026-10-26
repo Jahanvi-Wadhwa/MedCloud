@@ -23,6 +23,12 @@ Scope: read-only review. No application code was changed, nothing was deployed, 
 - Pattern search for `dangerouslySetInnerHTML`, `eval`, `new Function`, `innerHTML`, `child_process` and `exec(` in `src/` and `scripts/`: no matches.
 - Tracked files: only `.env.example` among env files. `.env*` and `.data/` are git-ignored. A search of git history for a non-empty `SESSION_SECRET=` value found nothing.
 
+## Fix status (updated after the M1 and M2 work; not yet committed)
+- **M1: fixed in code, tested on the DynamoDB emulator and the local file.** Not tested against real AWS. Revoke is still two separate writes and is **not** claimed to be atomic. What changed: `/shared` now confirms every entry against the authoritative record (`listActiveGrants`), and `revokeShare` can be retried to finish a half-done revoke (it rewrites the stale copy instead of reporting "nothing to do"). Tests: `tests/share-revocation.test.ts`.
+- **M2: partly fixed.** Done: sign-up throttling; verification groundwork; no invitation emails or reminders to unconfirmed addresses when a real email channel is configured; fixed invitation subject; per-mailbox invitation cap. **Still unavailable:** actually delivering verification emails needs SES (`NOTIFY_CHANNEL=ses`, verified sender), which has not been set up or tested. With the local outbox nothing is ever marked verified, and nothing that could mislead is shown. Tests: `tests/signup-verification.test.ts`.
+- **Follow-up review concerns 1–3 (fixed in code, not committed):** (1) sign-up throttling no longer trusts the first `X-Forwarded-For` entry: it uses `TRUSTED_PROXY_HOPS` and the entry that many places from the end, and fails closed in production when the client is unknown; (2) the limiter is bounded per key namespace with least-used eviction and no clear-all, and the overall sign-up ceiling has its own namespace; (3) the per-mailbox invitation quota is reserved first and given back for duplicates and failures. Tests: `tests/limiter.test.ts`, `tests/signup-limit.test.ts`, `tests/invite-quota.test.ts`. Not verified against a real proxy. `src/lib/auth/rate-limit.ts` (sign-in lockouts) still clears its whole map above 10,000 keys; that is unchanged.
+- Not touched: M3 and all Low and Informational findings. Sign-up throttling is in memory per process (M3), and the per-client part relies on `X-Forwarded-For` from a proxy you control.
+
 ## Findings
 
 ### Medium

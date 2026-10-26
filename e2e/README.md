@@ -13,6 +13,7 @@ $env:SESSION_SECRET = (node -e "console.log(require('crypto').randomBytes(32).to
 $env:CRON_SECRET    = (node -e "console.log(require('crypto').randomBytes(32).toString('hex'))")
 $env:MEDCLOUD_DATA_DIR = "$PWD\.data-e2e"
 $env:APP_BASE_URL   = "http://localhost:3111"
+$env:SIGNUP_MAX_UNKNOWN_CLIENT_PER_HOUR = "1000"   # one run creates 5 accounts; `npm start` is production, so without a proxy every visitor shares one bucket of 10 sign-ups/hour. Raise it if you run the suite repeatedly
 npm run build
 Start-Process powershell -ArgumentList "-NoExit","-Command","npm start -- -p 3111"
 # wait for "Ready", then:
