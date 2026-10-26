@@ -14,6 +14,8 @@ export interface SafeUser {
   /** Present only after an administrator-issued activation code was redeemed. */
   professional?: { role: ProfessionalRole };
   reminders?: ReminderSettings;
+  /** ISO time the email address was confirmed through an emailed link; absent if never confirmed. */
+  emailVerifiedAt?: string;
 }
 
 export const getCurrentUser = cache(async (): Promise<SafeUser | null> => {
@@ -28,6 +30,7 @@ export const getCurrentUser = cache(async (): Promise<SafeUser | null> => {
     timeZone: user.timeZone,
     professional: user.professional ? { role: user.professional.role } : undefined,
     reminders: user.reminders,
+    emailVerifiedAt: user.emailVerifiedAt,
   };
 });
 

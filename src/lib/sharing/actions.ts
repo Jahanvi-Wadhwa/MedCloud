@@ -3,12 +3,15 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireUser } from "../auth/current-user";
-import { allow } from "../limiter";
+import { mayUseEmailFeatures, UNVERIFIED_MESSAGE } from "../auth/email-verification";
 import { appBaseUrl, getNotifier } from "../notify";
 import { getRepository } from "../repository";
 import { hashToken, newSecretToken } from "../tokens";
 import type { ShareKind } from "../types";
-import { evaluateInvitation, INVITE_TTL_MS, validateInvite } from "./rules";
+import { createInviteQuota, withInviteQuota } from "./invite-quota";
+import { buildInvitationEmail, evaluateInvitation, INVITE_TTL_MS, validateInvite } from "./rules";
+
+const inviteQuota = createInviteQuota();
 
 export interface InviteState {
   error?: string;
@@ -33,38 +36,54 @@ export async function inviteAction(_prev: InviteState, formData: FormData): Prom
   const { email, kind, permission } = parsed.value;
   const alertOnMissed = kind === "caregiver" && formData.get("alertOnMissed") === "on";
 
-  if (!allow(`invite:${user.id}`, 10, 60 * 60 * 1000)) {
-    return { error: "You've sent a lot of invitations. Please wait an hour and try again." };
-  }
-
+  // With a real email channel, only accounts whose address was confirmed through an emailed link may email others.
+  if (!mayUseEmailFeatures(user, getNotifier().delivers)) return { error: UNVERIFIED_MESSAGE };
   try {
     const repo = getRepository();
     const now = new Date();
 
-    const pending = (await repo.listInvitations(user.id)).find(
-      (i) => i.status === "pending" && i.inviteeEmail === email && i.kind === kind && Date.parse(i.expiresAt) > now.getTime(),
-    );
-    if (pending) return { error: "There is already a pending invitation for that email. Withdraw it first to send a new one." };
+    // Quota is reserved up front (so concurrent requests cannot all slip under the cap) and given back
+    // unless an invitation was really created: a duplicate or "already has access" costs nobody a use.
+    const outcome = await withInviteQuota<{ error: string } | { token: string }>(inviteQuota, user.id, email, async () => {
+      const pending = (await repo.listInvitations(user.id)).find(
+        (i) => i.status === "pending" && i.inviteeEmail === email && i.kind === kind && Date.parse(i.expiresAt) > now.getTime(),
+      );
+      if (pending) {
+        return { created: false, value: { error: "There is already a pending invitation for that email. Withdraw it first to send a new one." } };
+      }
 
-    const existingUser = await repo.findUserByEmail(email);
-    if (existingUser) {
-      const share = await repo.getShare(user.id, existingUser.id, kind);
-      if (share?.status === "active") return { error: "That person already has access." };
-    }
+      const existingUser = await repo.findUserByEmail(email);
+      if (existingUser) {
+        const share = await repo.getShare(user.id, existingUser.id, kind);
+        if (share?.status === "active") return { created: false, value: { error: "That person already has access." } };
+      }
 
-    const token = newSecretToken();
-    await repo.createInvitation({
-      id: crypto.randomUUID(),
-      patientId: user.id,
-      inviteeEmail: email,
-      kind,
-      permission,
-      alertOnMissed,
-      tokenHash: hashToken(token),
-      status: "pending",
-      expiresAt: new Date(now.getTime() + INVITE_TTL_MS).toISOString(),
-      createdAt: now.toISOString(),
+      const token = newSecretToken();
+      await repo.createInvitation({
+        id: crypto.randomUUID(),
+        patientId: user.id,
+        inviteeEmail: email,
+        kind,
+        permission,
+        alertOnMissed,
+        tokenHash: hashToken(token),
+        status: "pending",
+        expiresAt: new Date(now.getTime() + INVITE_TTL_MS).toISOString(),
+        createdAt: now.toISOString(),
+      });
+      return { created: true, value: { token } };
     });
+    if (!outcome.ok) {
+      return {
+        error:
+          outcome.refusal === "user"
+            ? "You've sent a lot of invitations. Please wait an hour and try again."
+            : "That address has received several invitations recently. Please try again tomorrow.",
+      };
+    }
+    if ("error" in outcome.value) return { error: outcome.value.error };
+    const { token } = outcome.value;
+
     await repo.appendAudit({
       patientId: user.id,
       actorId: user.id,
@@ -77,11 +96,7 @@ export async function inviteAction(_prev: InviteState, formData: FormData): Prom
     const notifier = getNotifier();
     let delivered = false;
     try {
-      await notifier.send({
-        to: email,
-        subject: `${user.name} invited you to view their medicines on MedCloud`,
-        text: `${user.name} invited you to ${kind === "professional" ? "review their medicines as a healthcare professional" : "view their medicine schedule as a caregiver"} on MedCloud.\n\nSign in (or create an account with this email address) and open:\n${link}\n\nThis link expires in 7 days. If you weren't expecting it, ignore this email.`,
-      });
+      await notifier.send({ to: email, ...buildInvitationEmail({ inviterName: user.name, kind, link }) });
       delivered = notifier.delivers;
     } catch (err) {
       console.error("[sharing] invitation email failed:", (err as { name?: string }).name);

@@ -54,3 +54,17 @@ export function problemMessage(problem: InvitationProblem): string {
       return "This invitation is not valid for your account. It may have been used, withdrawn, or sent to a different email address.";
   }
 }
+
+export const INVITATION_SUBJECT = "You have an invitation on MedCloud";
+
+/**
+ * The invitation email. The subject is fixed: subject lines are shown in notifications and on lock
+ * screens, so they carry no names and no health information. The inviter's name appears only in the body.
+ */
+export function buildInvitationEmail(input: { inviterName: string; kind: ShareKind; link: string }): { subject: string; text: string } {
+  const what = input.kind === "professional" ? "review their medicines as a healthcare professional" : "view their medicine schedule as a caregiver";
+  return {
+    subject: INVITATION_SUBJECT,
+    text: `${input.inviterName} (a MedCloud user) invited you to ${what} on MedCloud.\n\nSign in (or create an account with this email address) and open:\n${input.link}\n\nThis link expires in 7 days. If you weren't expecting it, ignore this email.`,
+  };
+}

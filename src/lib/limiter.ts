@@ -1,18 +1,15 @@
 import "server-only";
+import { sharedLimiter } from "./limiter-core";
 
-// Fixed-window limiter, in memory and per process (resets on restart; not shared across servers).
-const store = (globalThis as unknown as { __medcloudLimiter?: Map<string, { n: number; reset: number }> });
-const hits = (store.__medcloudLimiter ??= new Map());
+// Bounded, namespaced fixed-window limiter. See limiter-core.ts for the eviction rules and trade-offs.
+// In memory and per process: it resets on restart and is not shared across servers.
 
 /** Returns true if the action is allowed, false if `key` has exceeded `max` in `windowMs`. */
 export function allow(key: string, max: number, windowMs: number): boolean {
-  const now = Date.now();
-  if (hits.size > 10_000) hits.clear();
-  const e = hits.get(key);
-  if (!e || e.reset <= now) {
-    hits.set(key, { n: 1, reset: now + windowMs });
-    return true;
-  }
-  e.n += 1;
-  return e.n <= max;
+  return sharedLimiter.allow(key, max, windowMs);
+}
+
+/** Gives back one use of `key` when the reserved work did not happen. */
+export function refund(key: string): void {
+  sharedLimiter.refund(key);
 }

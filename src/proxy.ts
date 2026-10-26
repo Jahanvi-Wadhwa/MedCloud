@@ -46,6 +46,7 @@ export const config = {
     "/settings/:path*",
     "/invite/:path*",
     "/professional/:path*",
+    "/verify-email/:path*",
     "/sign-in",
     "/get-started",
   ],

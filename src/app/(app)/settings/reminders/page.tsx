@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { ReminderSettingsForm } from "../../../../components/ReminderSettingsForm";
+import { VerificationPanel } from "../../../../components/VerificationPanel";
 import { PageHeading } from "../../../../components/ui";
 import { requireUser } from "../../../../lib/auth/current-user";
 import { formatRecordedAt } from "../../../../lib/dates";
@@ -34,6 +35,12 @@ export default async function ReminderSettingsPage() {
           </p>
         )}
       </div>
+
+      {notifier.delivers ? (
+        <div className="mb-6 max-w-2xl rounded-lg border border-line bg-surface p-5 sm:p-6">
+          <VerificationPanel email={user.email} verified={Boolean(user.emailVerifiedAt)} />
+        </div>
+      ) : null}
 
       <div className="max-w-2xl rounded-lg border border-line bg-surface p-5 sm:p-6">
         <ReminderSettingsForm settings={settings} />

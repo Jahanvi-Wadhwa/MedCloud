@@ -1,6 +1,7 @@
 // The reminder worker. It has no browser, no cookies and no UI: it reads each user's stored schedule
 // and stored time zone, decides which doses need a notification *right now*, and sends each at most
 // once. It can be run from a CLI, an HTTP route or a scheduled function; it never imports Next.js.
+import { requiresVerifiedEmail } from "../auth/email-verification";
 import { addDays, isValidTimeZone, minutesOf, nowInZone, formatTime } from "../dates";
 import { appBaseUrl, type Notifier } from "../notify";
 import { NotifyError } from "../notify/types";
@@ -46,6 +47,9 @@ function zoneOf(user: User): string {
 export async function runReminders({ repo, notifier, now = new Date(), log = defaultLog }: RunOptions): Promise<RunSummary> {
   const summary: RunSummary = { usersChecked: 0, sent: 0, failed: 0, alreadyHandled: 0, capped: 0 };
   const nowIso = now.toISOString();
+  // With a real email channel, never mail an address nobody has confirmed.
+  const needVerified = requiresVerifiedEmail(notifier.delivers);
+  const confirmed = (u: Pick<User, "emailVerifiedAt">) => !needVerified || Boolean(u.emailVerifiedAt);
 
   async function sendOnce(args: {
     recipient: Pick<User, "id" | "email">;
@@ -104,8 +108,8 @@ export async function runReminders({ repo, notifier, now = new Date(), log = def
           .filter((s) => s.status === "active" && s.kind === "caregiver" && s.alertOnMissed)
           .map((s) => repo.findUserById(s.granteeId)),
       )
-    ).filter((u): u is User => Boolean(u));
-    const wantsOwn = user.reminders.emailEnabled;
+    ).filter((u): u is User => Boolean(u) && confirmed(u as User));
+    const wantsOwn = user.reminders.emailEnabled && confirmed(user);
     if (!wantsOwn && alertees.length === 0) continue;
     const missedAfter = user.reminders.missedAfterMinutes || DEFAULT_MISSED_AFTER_MINUTES;
 
