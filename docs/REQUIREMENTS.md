@@ -17,8 +17,8 @@ a real S3 bucket or a real email provider.**
 - Rate limiting is in memory and per process (resets on restart, not shared across servers).
 - The reminder trigger is only as reliable as whatever calls it; nothing here deploys a scheduler.
 - Documents are streamed through the app (simple and authorized, but bounded by the 5 MB limit and server memory).
-- No password reset, email verification, account deletion, or MFA.
+- No password reset, account deletion, or MFA. Email verification exists but only works with a real email channel (SES); it has not been tried against real SES (see the README table).
 - Files over 5 MB are blocked with a clear message by the browser check and again by the server action; a request larger than the framework's 6 MB body limit is refused by Next.js before the app sees it (its error page is generic, not tested).
-- Caregivers and professionals cannot leave a share themselves; the patient removes access.
+- Caregivers and professionals can stop viewing a patient themselves ("Stop viewing"), and patients can remove anyone.
 - "Missed" uses a fixed 1-hour window after the scheduled time.
 - Server time zone follows each user's last-synced browser zone; a user who never opens the app after setting medicines is treated as UTC (or `DEFAULT_TIME_ZONE`).
