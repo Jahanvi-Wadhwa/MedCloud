@@ -11,8 +11,11 @@
     "typecheck": "tsc --noEmit",
     "db:create-table": "node scripts/create-table.mjs",
     "reminders:run": "tsx scripts/run-reminders.ts",
+    "reminders:watch": "tsx scripts/reminders-watch.ts",
     "admin": "tsx scripts/admin.ts",
-    "e2e": "node e2e/run.mjs"
+    "e2e": "node e2e/run.mjs",
+    "config:check": "tsx scripts/check-config.ts",
+    "e2e:aws-local": "tsx e2e/aws-local.mts"
   },
   "dependencies": {
     "@aws-sdk/client-dynamodb": "^3.1155.0",

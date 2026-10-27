@@ -15,7 +15,8 @@ and update prescriptions, keep prescriptions and reports in private storage, and
 | Doctor/pharmacist access (admin-issued activation, patient-authorized, prescribing with audit) | Working. Verified locally. **No licence or prescription verification** |
 | Documents (upload, view, download, share, delete) | Working with **local folder storage**. The S3 adapter exists but is untested against real S3 |
 | Background email reminders and caregiver missed-dose alerts | Worker, deduplication, retries, consent and caps are working and tested. **Emails are simulated** (written to a local outbox file) until Amazon SES is configured. No SMS or push |
-| Email address verification | Groundwork only. Needs real email delivery (SES). With the local outbox, no address is ever marked verified, and no verification email is sent. When SES is on, unverified accounts cannot send invitations or switch on email reminders |
+| Email address verification | Groundwork only. Needs real email delivery (SES). With the local outbox, no address is ever marked verified, and no verification email is sent. When SES is on, an address is confirmed by opening the emailed link, or by accepting an invitation that was delivered only by email; unverified accounts cannot send invitations or switch on email reminders |
+| Cloud integration boundaries (S3, SES, scheduler trigger) | Exercised with the real AWS SDK against **local stand-ins**, not real AWS. See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#what-is-tested-and-how-read-before-trusting-any-aws-claim). `npm run config:check` validates your settings offline |
 | Amazon DynamoDB | Repository tested against an **emulator**. **Not tested against a real AWS account** |
 | Deployment | **Not deployed.** See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) |
 
@@ -23,7 +24,7 @@ Full detail: [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md). Design and security b
 
 ## Features
 - **Patients**: add/edit/delete medicines (confirmation before delete), set frequency and dose times, mark doses taken/skipped/undo, Today view, 7/14/30-day history and a taken/missed/skipped/upcoming breakdown per day and per medicine, reminders, documents.
-- **Caregivers and family**: invited by email, must sign in with that address, **read-only**, optional missed-dose email alerts the patient switches on per person.
+- **Caregivers and family**: invited by email, must sign in with that address, **read-only**, optional missed-dose email alerts the patient switches on per person. They can stop viewing a patient themselves at any time.
 - **Doctors and pharmacists**: activated by an administrator-issued code, then invited by each patient (view only, or view and prescribe). Prescriptions they write are labelled and every change is logged with before and after.
 - **Documents**: PDF/PNG/JPEG up to 5 MB, content-checked, never public, shareable per document with your care team.
 - **Safety nets**: one notification per dose and recipient, retry on failure, daily cap per recipient, no medicine names in caregiver emails, no personal data in logs.
@@ -45,7 +46,7 @@ Data goes to `.data/` (git-ignored). This is development storage, **not** cloud 
 ### Demo script (about 10 minutes)
 1. Sign up, add a medicine (e.g. Metformin, twice a day), mark a dose taken on **Today**, look at **History**.
 2. **Care team** → invite a second email as *Caregiver*, tick the alert box. In development no email is sent, so the page shows a one-time link. Open it in a private window, sign up/in with that email, **Accept**. You see a read-only view with no buttons to change anything. Remove access from the first account and refresh the second.
-3. **Reminders** → tick "Email me when a dose is due". Simulate a moment 30–90 minutes after one of your dose times (UTC, e.g. a dose at 08:00 India time is 02:30 UTC, so use `--at 2026-10-26T03:30:00Z`; use today's or tomorrow's date): `npm run reminders:run -- --at 2026-10-26T03:30:00Z`, then open `.data/outbox.jsonl`: one reminder for you and a minimal alert for the caregiver. Run it again and nothing new is written.
+3. **Reminders** → tick "Email me when a dose is due". Simulate a moment 30–90 minutes after one of your dose times (UTC, e.g. a dose at 08:00 India time is 02:30 UTC, so use `--at 2026-10-26T03:30:00Z`; use today's or tomorrow's date): `npm run reminders:run -- --at 2026-10-26T03:30:00Z`, then open `.data/outbox.jsonl`: one reminder for you and a minimal alert for the caregiver. Run it again and nothing new is written. For a long-running host without cron, `npm run reminders:watch` repeats the run on a timer (see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#7-scheduled-reminders)).
 4. **Documents** → upload a PDF, open it, share it with the care team, and confirm the caregiver can open it only while it is shared.
 5. Professional: `npm run admin -- invite-professional doctor@example.com doctor` prints a code. Sign up as that email, open `/professional/activate`, redeem it. The patient invites that email as *Doctor or pharmacist* with "allow prescribing"; after accepting, the doctor can add a prescription, and the patient sees it labelled and logged.
 
@@ -58,6 +59,7 @@ See [.env.example](.env.example). Never commit `.env.local` or real values.
 | `DATA_BACKEND` | no | `local` (default) or `dynamodb` |
 | `DYNAMODB_TABLE`, `AWS_REGION` | with `dynamodb` | table and region |
 | `DOCUMENT_STORE`, `S3_BUCKET` | no | `local` (default) or `s3` |
+| `S3_ENDPOINT`, `SES_ENDPOINT` | no | local emulator addresses for tests only. Never set against real AWS |
 | `NOTIFY_CHANNEL`, `EMAIL_FROM` | no | `outbox` (simulation, default) or `ses` |
 | `APP_BASE_URL` | no | public URL used in emailed links |
 | `CRON_SECRET` | for the reminder endpoint | 32+ characters; endpoint is disabled without it |
@@ -80,6 +82,7 @@ npm run lint
 npm run typecheck
 npm test               # unit + repository contract tests (local file AND DynamoDB emulator)
 npm run build
+npm run config:check   # offline check of your .env.local / environment (no AWS calls)
 npm run e2e            # optional browser suite, needs a running app: see e2e/README.md
 ```
 

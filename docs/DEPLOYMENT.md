@@ -53,7 +53,8 @@ Use HTTPS in front of it for anything real. If you serve plain `http://` for a c
 ## 7. Scheduled reminders
 The worker is triggered by an authenticated request: `POST <APP_BASE_URL>/api/cron/reminders` with `Authorization: Bearer <CRON_SECRET>`. The endpoint is disabled unless `CRON_SECRET` has at least 32 characters.
 * Simplest: a crontab line on the same host, every 5 minutes: `*/5 * * * * curl -fsS -X POST -H "Authorization: Bearer $CRON_SECRET" http://localhost:3000/api/cron/reminders`.
-* Optional: an EventBridge Scheduler rule invoking `infra/lambda/invoke-reminders.mjs` (a small, **untested** sample). Keep the secret in Secrets Manager or SSM, not plain environment text.
+* One host, no cron: `npm run reminders:watch` keeps one process running that calls the worker immediately and then every `REMINDER_INTERVAL_SECONDS` (default 300, clamped to 60-3600), never overlapping runs, surviving a failed run, and stopping cleanly on Ctrl+C or SIGTERM. It logs counts and codes only. Run it under `systemd` or `pm2` so it restarts. Use it with `DATA_BACKEND=dynamodb`: the local-file backend is not safe for two processes (the web server and the watcher) writing at once. Tested locally (the loop, and a manual start/stop); not tested as a service on a real host.
+* Optional: an EventBridge rule invoking `infra/lambda/invoke-reminders.mjs`. The sample's call to the endpoint is tested locally (`tests/aws-boundaries.test.ts`), but nothing has been deployed: EventBridge, the Lambda, its network path and secret storage are untested. Keep the secret in Secrets Manager or SSM, not plain environment text.
 
 Reminders are sent within 2 hours of the scheduled time, so a 5-minute interval is plenty; running more often is harmless (every notification is deduplicated).
 
@@ -68,3 +69,13 @@ There is no web page for this on purpose. On the server (with the same environme
 - [ ] If using S3: upload, view, delete a document; confirm the bucket is not public.
 - [ ] If using SES: trigger a reminder and confirm it arrives (this is the first time email is truly tested).
 - [ ] Stop or delete resources you no longer need.
+
+## What is tested, and how (read before trusting any AWS claim)
+| Piece | Verified by | Not verified |
+|---|---|---|
+| DynamoDB repository | repository contract suite against the **dynalite emulator** (and browser suite) | real DynamoDB: IAM, throttling, billing, consistency under load |
+| S3 document store | the **real AWS SDK client against a local stand-in** (`tests/aws-boundaries.test.ts`): signed requests, `AES256` header, no ACL, NoSuchKey/AccessDenied mapping, key checks | a real bucket: IAM, Block Public Access, encryption at rest, real errors |
+| SES email | the **real AWS SDK client against a local stand-in**: request shape, error-to-code mapping, reminder worker retries and no duplicates | real delivery, sender verification, sandbox limits, bounce handling |
+| Scheduled reminders | Lambda sample -> `/api/cron/reminders` -> worker, all local | EventBridge Scheduler, a deployed Lambda, networking and secrets handling |
+Run `npm run config:check` before pointing the app at AWS. It is offline: it looks at your environment values only and cannot tell whether AWS will accept them.
+Emulator endpoints (`DYNAMODB_ENDPOINT`, `S3_ENDPOINT`, `SES_ENDPOINT`) exist for local stand-ins only. Never set them against real AWS.

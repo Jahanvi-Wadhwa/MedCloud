@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { EmptyState, PageHeading } from "../../../components/ui";
+import { LeaveShareButton } from "../../../components/sharing/LeaveShareButton";
+import { EmptyState, Notice, PageHeading } from "../../../components/ui";
 import { activeGrantsFor } from "../../../lib/access";
 import { requireUser } from "../../../lib/auth/current-user";
 import { addDays, nowInZone } from "../../../lib/dates";
@@ -10,8 +11,10 @@ import { adherenceBreakdown } from "../../../lib/schedule";
 export const instant = false;
 export const metadata: Metadata = { title: "Shared with me — MedCloud", robots: { index: false } };
 
-export default async function SharedPage() {
+export default async function SharedPage({ searchParams }: PageProps<"/shared">) {
   const user = await requireUser();
+  const sp = await searchParams;
+  const notice = Array.isArray(sp.notice) ? sp.notice[0] : sp.notice;
   const repo = getRepository();
   // The grantee-side index can be stale, so activeGrantsFor confirms each entry against the authoritative record.
   const shares = await activeGrantsFor(user);
@@ -32,6 +35,7 @@ export default async function SharedPage() {
 
   return (
     <>
+      <Notice code={notice} />
       <PageHeading
         title={user.professional ? "Patients" : "Shared with me"}
         subtitle="People who have chosen to share their medicines with you. Adherence is for the last 7 days."
@@ -55,6 +59,9 @@ export default async function SharedPage() {
                   : `${totals.percent}% adherence · ${totals.taken} taken · ${totals.skipped} skipped · `}
                 {totals.counted > 0 ? <span className={totals.missed ? "font-medium text-missed" : ""}>{totals.missed} missed</span> : null}
               </p>
+              <div className="mt-3">
+                <LeaveShareButton patientId={share.patientId} kind={share.kind} name={name} />
+              </div>
             </li>
           ))}
         </ul>

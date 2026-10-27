@@ -100,6 +100,11 @@ export interface Invitation {
   expiresAt: string;
   createdAt: string;
   resolvedAt?: string;
+  /**
+   * True when the secret link was delivered ONLY by a real email channel (it was never shown to the
+   * inviter). Whoever redeems it while signed in as the invited address therefore controls that mailbox.
+   */
+  viaEmail?: boolean;
 }
 
 export interface Share {
@@ -125,6 +130,7 @@ export interface AuditEvent {
     | "invite_revoked"
     | "access_granted"
     | "access_revoked"
+    | "access_left"
     | "alert_consent_changed"
     | "prescription_created"
     | "prescription_updated"

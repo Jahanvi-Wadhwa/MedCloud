@@ -8,8 +8,16 @@ type SendFn = (input: ConstructorParameters<typeof SendEmailCommand>[0]) => Prom
  * SES account is in the sandbox, verified recipients. Credentials come from the AWS provider chain.
  * `send` can be injected for tests.
  */
-export function createSesNotifier(options: { from: string; region: string; send?: SendFn }): Notifier {
-  const client = options.send ? undefined : new SESv2Client({ region: options.region });
+export function createSesNotifier(options: {
+  from: string;
+  region: string;
+  /** Only for a local SES emulator on your own machine. Never set against real AWS. */
+  endpoint?: string;
+  send?: SendFn;
+}): Notifier {
+  const client = options.send
+    ? undefined
+    : new SESv2Client({ region: options.region, ...(options.endpoint ? { endpoint: options.endpoint } : {}) });
   const send: SendFn = options.send ?? ((input) => client!.send(new SendEmailCommand(input)));
   return {
     channel: "ses",

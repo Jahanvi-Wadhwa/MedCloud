@@ -402,6 +402,23 @@ await check("forged form: professional cannot redirect a prescription to another
   await R.page.getByText("75 mg").first().waitFor();
 });
 
+await check("a professional can stop viewing a patient: confirmation, access ends, patient's log records it, others unaffected", async () => {
+  await Q.page.goto(`${BASE}/shared/${R.id}`);
+  await Q.page.getByRole("button", { name: /Stop viewing/ }).click();
+  await Q.page.getByText(/You will need a new invitation/).waitFor();
+  await Q.page.getByRole("button", { name: "Cancel" }).click();
+  await Q.page.getByRole("button", { name: /Stop viewing/ }).click();
+  await Q.page.getByRole("button", { name: "Yes, stop viewing" }).click();
+  await Q.page.waitForURL(/notice=left_share/);
+  await Q.page.getByText(/You stopped viewing that patient/).waitFor();
+  await Q.page.goto(`${BASE}/shared/${R.id}`);
+  is((await Q.page.getByText("Aspirin").count()) === 0, "still sees R's medicine");
+  await R.page.goto(`${BASE}/sharing`);
+  await R.page.getByText(/Quinn stopped viewing as a doctor or pharmacist/).first().waitFor();
+  await Q.page.goto(`${BASE}/shared/${patId}`); // Quinn's access to Pat is untouched
+  await Q.page.getByRole("heading", { name: "Pat", exact: true }).waitFor();
+});
+
 // ---------- Phase 5: documents ----------
 let docUrl;
 await check("owner uploads a PDF; it appears private by default", async () => {
