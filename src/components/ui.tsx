@@ -66,6 +66,8 @@ const NOTICES: Record<string, { tone: "ok" | "error"; text: string }> = {
   document_uploaded: { tone: "ok", text: "Document uploaded." },
   document_deleted: { tone: "ok", text: "Document deleted." },
   missing_document: { tone: "error", text: "That document no longer exists." },
+  left_share: { tone: "ok", text: "You stopped viewing that patient. They can invite you again if they want to." },
+  missing_share: { tone: "error", text: "You don’t have access to that patient any more." },
   error: { tone: "error", text: "Something went wrong. Please try again." },
 };
 

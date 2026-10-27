@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { AdherencePanel } from "../../../../components/AdherencePanel";
+import { LeaveShareButton } from "../../../../components/sharing/LeaveShareButton";
 import { DoseRow } from "../../../../components/doses/DoseRow";
 import { MedicineBadge, Notice, PageHeading, btnPrimary } from "../../../../components/ui";
 import { AccessDenied } from "../../../../components/ui-extra";
@@ -166,7 +167,11 @@ export default async function SharedPatientPage({ params, searchParams }: PagePr
         </section>
       ) : null}
 
-      <p className="mt-8 text-xs text-muted">
+      <div className="mt-8">
+        <LeaveShareButton patientId={patientId} kind={access.kind} name={patient.name} />
+      </div>
+
+      <p className="mt-4 text-xs text-muted">
         MedCloud shows what {patient.name} recorded. It does not verify prescriptions or professional licences and gives no medical advice.
       </p>
     </>

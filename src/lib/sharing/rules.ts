@@ -68,3 +68,27 @@ export function buildInvitationEmail(input: { inviterName: string; kind: ShareKi
     text: `${input.inviterName} (a MedCloud user) invited you to ${what} on MedCloud.\n\nSign in (or create an account with this email address) and open:\n${input.link}\n\nThis link expires in 7 days. If you weren't expecting it, ignore this email.`,
   };
 }
+
+/**
+ * Does accepting this invitation prove the accepting account owns its email address? Only if the link
+ * was delivered purely by real email (never shown to the inviter) and it was issued to this very address.
+ */
+export function acceptanceConfirmsEmail(invitation: Pick<Invitation, "viaEmail" | "inviteeEmail">, viewerEmail: string): boolean {
+  return invitation.viaEmail === true && invitation.inviteeEmail === viewerEmail.trim().toLowerCase();
+}
+
+/**
+ * What the patient should be told about a caregiver's missed-dose alerts. With a real email channel the
+ * reminder worker only mails confirmed addresses, so "on" for an unconfirmed caregiver would otherwise
+ * look like protection that does not exist.
+ */
+export type AlertState = "off" | "on" | "on_unconfirmed";
+
+export function alertState(
+  share: { alertOnMissed: boolean },
+  grantee: { emailVerifiedAt?: string } | null | undefined,
+  channelDelivers: boolean,
+): AlertState {
+  if (!share.alertOnMissed) return "off";
+  return channelDelivers && !grantee?.emailVerifiedAt ? "on_unconfirmed" : "on";
+}

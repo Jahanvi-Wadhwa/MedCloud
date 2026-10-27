@@ -3,8 +3,10 @@ import { InviteForm } from "../../../components/sharing/InviteForm";
 import { EmptyState, PageHeading, btnSecondary } from "../../../components/ui";
 import { requireUser } from "../../../lib/auth/current-user";
 import { formatRecordedAt } from "../../../lib/dates";
+import { getNotifier } from "../../../lib/notify";
 import { getRepository } from "../../../lib/repository";
 import { revokeInvitationAction, revokeShareAction, setAlertAction } from "../../../lib/sharing/actions";
+import { alertState } from "../../../lib/sharing/rules";
 import { getTodayData } from "../../../lib/today";
 import type { Invitation } from "../../../lib/types";
 
@@ -26,9 +28,11 @@ export default async function SharingPage() {
     repo.listAudit(user.id, 30),
   ]);
   const active = shares.filter((s) => s.status === "active");
-  const names = new Map(
-    (await Promise.all(active.map((s) => repo.findUserById(s.granteeId)))).filter(Boolean).map((u) => [u!.id, u!.name]),
+  const grantees = new Map(
+    (await Promise.all(active.map((s) => repo.findUserById(s.granteeId)))).filter(Boolean).map((u) => [u!.id, u!]),
   );
+  const names = new Map([...grantees].map(([id, u]) => [id, u.name]));
+  const channelDelivers = getNotifier().delivers;
   const pending = stillPending(invitations);
 
   return (
@@ -61,7 +65,12 @@ export default async function SharingPage() {
                     {s.permission === "prescribe" ? "can view and update prescriptions" : "view only"}
                   </p>
                   {s.kind === "caregiver" ? (
-                    <p className="text-sm text-muted">Missed-dose alerts: {s.alertOnMissed ? "on" : "off"}</p>
+                    <p className="text-sm text-muted">
+                      Missed-dose alerts: {alertState(s, grantees.get(s.granteeId), channelDelivers) === "off" ? "off" : "on"}
+                      {alertState(s, grantees.get(s.granteeId), channelDelivers) === "on_unconfirmed"
+                        ? " — not being sent yet, because this person hasn’t confirmed their email address"
+                        : ""}
+                    </p>
                   ) : null}
                 </div>
                 <div className="flex flex-wrap gap-2">

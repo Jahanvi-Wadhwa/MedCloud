@@ -9,7 +9,8 @@ import { getRepository } from "../repository";
 import { hashToken, newSecretToken } from "../tokens";
 import type { ShareKind } from "../types";
 import { createInviteQuota, withInviteQuota } from "./invite-quota";
-import { buildInvitationEmail, evaluateInvitation, INVITE_TTL_MS, validateInvite } from "./rules";
+import { leaveShare } from "./leave";
+import { acceptanceConfirmsEmail, buildInvitationEmail, evaluateInvitation, INVITE_TTL_MS, validateInvite } from "./rules";
 
 const inviteQuota = createInviteQuota();
 
@@ -70,6 +71,8 @@ export async function inviteAction(_prev: InviteState, formData: FormData): Prom
         status: "pending",
         expiresAt: new Date(now.getTime() + INVITE_TTL_MS).toISOString(),
         createdAt: now.toISOString(),
+        // Recorded before sending: if the send fails the link is never shown, so this stays truthful.
+        viaEmail: getNotifier().delivers,
       });
       return { created: true, value: { token } };
     });
@@ -211,6 +214,10 @@ export async function acceptInvitationAction(formData: FormData): Promise<void> 
     createdAt: now,
   });
   if (invitation.kind === "caregiver" && invitation.alertOnMissed) await ensureMonitored(invitation.patientId);
+  // The link only ever reached this address by real email, so redeeming it proves the mailbox is theirs.
+  if (!user.emailVerifiedAt && acceptanceConfirmsEmail(invitation, user.email)) {
+    await repo.updateUser(user.id, { emailVerifiedAt: now });
+  }
   await repo.appendAudit({
     patientId: invitation.patientId,
     actorId: user.id,
@@ -232,4 +239,18 @@ export async function declineInvitationAction(formData: FormData): Promise<void>
     await repo.resolveInvitation(invitation.patientId, invitation.id, "declined", new Date().toISOString());
   }
   redirect("/dashboard");
+}
+
+/** A caregiver or professional ends their own access to a patient. */
+export async function leaveShareAction(formData: FormData): Promise<void> {
+  const user = await requireUser();
+  const result = await leaveShare(
+    getRepository(),
+    user,
+    String(formData.get("patientId") ?? ""),
+    formData.get("kind"),
+    new Date().toISOString(),
+  );
+  revalidatePath("/shared");
+  redirect(`/shared?notice=${result === "left" ? "left_share" : "missing_share"}`);
 }
