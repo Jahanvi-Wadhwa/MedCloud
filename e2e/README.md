@@ -24,3 +24,9 @@ It uses your installed Google Chrome. To use another Chromium, set `PLAYWRIGHT_C
 Against DynamoDB (emulator or real), also set `DATA_BACKEND=dynamodb`, `DYNAMODB_TABLE`, `AWS_REGION`
 (and `DYNAMODB_ENDPOINT` for an emulator) for **both** the server and the script.
 Use a throwaway data directory and table: the script creates users such as `pat<timestamp>@example.com`.
+
+## `aws-local.mts`: S3 and SES code paths against local stand-ins
+
+`npm run build`, then `npm run e2e:aws-local` (no environment setup; it starts its own server on port 3112 and its own stand-ins). It drives sign-up email verification, an invitation delivered only by email, document storage through the real S3 client and a reminder through the real SES client.
+
+**This is not AWS.** The stand-ins (`tests/aws-stubs.ts`) understand only the few calls MedCloud makes. It proves request shapes, error handling and app wiring. It says nothing about IAM, bucket policy, encryption at rest, SES sandbox/identity rules, throttling or real delivery. It uses fake credentials and ignores any AWS keys in your shell.

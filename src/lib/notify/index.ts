@@ -19,7 +19,7 @@ export function getNotifier(): Notifier {
     const from = process.env.EMAIL_FROM;
     const region = process.env.AWS_REGION ?? process.env.AWS_DEFAULT_REGION;
     if (!from || !region) throw new Error('NOTIFY_CHANNEL="ses" needs EMAIL_FROM and AWS_REGION.');
-    return (cached = createSesNotifier({ from, region }));
+    return (cached = createSesNotifier({ from, region, endpoint: process.env.SES_ENDPOINT || undefined }));
   }
   throw new Error(`Unknown NOTIFY_CHANNEL="${channel}". Use "outbox" or "ses".`);
 }

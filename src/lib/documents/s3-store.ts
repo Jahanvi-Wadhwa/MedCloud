@@ -12,8 +12,16 @@ type Send = (command: unknown) => Promise<unknown>;
  *  - Credentials come from the AWS provider chain (instance role / environment), never from code.
  * `send` can be injected for tests.
  */
-export function createS3ObjectStore(options: { bucket: string; region: string; send?: Send }): ObjectStore {
-  const client = options.send ? undefined : new S3Client({ region: options.region });
+export function createS3ObjectStore(options: {
+  bucket: string;
+  region: string;
+  /** Only for an S3-compatible emulator on your own machine (path-style addressing). Never set against real AWS. */
+  endpoint?: string;
+  send?: Send;
+}): ObjectStore {
+  const client = options.send
+    ? undefined
+    : new S3Client({ region: options.region, ...(options.endpoint ? { endpoint: options.endpoint, forcePathStyle: true } : {}) });
   const send: Send = options.send ?? ((c) => client!.send(c as never));
   const check = (key: string) => {
     if (!STORAGE_KEY_RE.test(key)) throw new Error("Invalid storage key.");

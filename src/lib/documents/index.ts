@@ -19,7 +19,7 @@ export function getObjectStore(): ObjectStore {
     const bucket = process.env.S3_BUCKET;
     const region = process.env.AWS_REGION ?? process.env.AWS_DEFAULT_REGION;
     if (!bucket || !region) throw new Error('DOCUMENT_STORE="s3" needs S3_BUCKET and AWS_REGION.');
-    return (cached = createS3ObjectStore({ bucket, region }));
+    return (cached = createS3ObjectStore({ bucket, region, endpoint: process.env.S3_ENDPOINT || undefined }));
   }
   throw new Error(`Unknown DOCUMENT_STORE="${kind}". Use "local" or "s3".`);
 }
