@@ -43,7 +43,23 @@ npm run dev            # http://localhost:3000
 ```
 Data goes to `.data/` (git-ignored). This is development storage, **not** cloud storage.
 
-### Demo script (about 10 minutes)
+### Quickest demo: one command of ready-made data
+```powershell
+npm run demo:seed      # creates three accounts, two weeks of dose history, a prescription and a document
+npm run dev            # http://localhost:3000
+```
+All three accounts use the password `Demo-pass-123`; use a separate private window for each:
+
+| Account | What to show |
+|---|---|
+| `asha.demo@example.com` (patient) | Today, History (taken, skipped and missed doses), Medicines (one labelled as prescribed by the doctor), Care team, Documents, Reminders |
+| `ravi.demo@example.com` (caregiver) | **Shared with me**: read-only view of Asha, with no buttons to change anything; missed-dose alerts are on |
+| `dr.mehta.demo@example.com` (doctor) | **Patients**: Asha's plan, **Prescribe a medicine** and Edit, which the patient then sees labelled and logged |
+
+The seed prints the exact reminder command; it looks like `npm run reminders:run -- --at <time>`. Run it and open `.data/outbox.jsonl`: a reminder for Asha and a minimal alert for Ravi (simulated, nothing is sent). Run it again and nothing new is written.
+The seed refuses to run against real AWS and changes nothing if the demo data already exists. To start over, stop the app and delete the `.data` folder.
+
+### Demo script from scratch (about 10 minutes)
 1. Sign up, add a medicine (e.g. Metformin, twice a day), mark a dose taken on **Today**, look at **History**.
 2. **Care team** → invite a second email as *Caregiver*, tick the alert box. In development no email is sent, so the page shows a one-time link. Open it in a private window, sign up/in with that email, **Accept**. You see a read-only view with no buttons to change anything. Remove access from the first account and refresh the second.
 3. **Reminders** → tick "Email me when a dose is due". Simulate a moment 30–90 minutes after one of your dose times (UTC, e.g. a dose at 08:00 India time is 02:30 UTC, so use `--at 2026-10-26T03:30:00Z`; use today's or tomorrow's date): `npm run reminders:run -- --at 2026-10-26T03:30:00Z`, then open `.data/outbox.jsonl`: one reminder for you and a minimal alert for the caregiver. Run it again and nothing new is written. For a long-running host without cron, `npm run reminders:watch` repeats the run on a timer (see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#7-scheduled-reminders)).

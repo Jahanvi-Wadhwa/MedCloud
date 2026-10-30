@@ -13,6 +13,7 @@
     "reminders:run": "tsx scripts/run-reminders.ts",
     "reminders:watch": "tsx scripts/reminders-watch.ts",
     "admin": "tsx scripts/admin.ts",
+    "demo:seed": "tsx scripts/seed-demo.ts",
     "e2e": "node e2e/run.mjs",
     "config:check": "tsx scripts/check-config.ts",
     "e2e:aws-local": "tsx e2e/aws-local.mts"
