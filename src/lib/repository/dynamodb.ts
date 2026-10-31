@@ -92,9 +92,11 @@ export function createDynamoRepository(options: DynamoOptions): Repository {
     }) as typeof client.send;
   }
   const TableName = options.tableName;
+  // Every read below sets ConsistentRead: real DynamoDB reads are eventually consistent by default, so a
+  // just-written item (or a just-revoked share) could otherwise be missed. Emulators hide this; real AWS does not.
 
   async function getItem<T>(pk: string, sk: string): Promise<T | null> {
-    const { Item } = await client.send(new GetCommand({ TableName, Key: { pk, sk } }));
+    const { Item } = await client.send(new GetCommand({ TableName, Key: { pk, sk }, ConsistentRead: true }));
     return strip(Item as Item<T> | undefined);
   }
 
@@ -104,7 +106,7 @@ export function createDynamoRepository(options: DynamoOptions): Repository {
     const items: Record<string, unknown>[] = [];
     let ExclusiveStartKey: Record<string, unknown> | undefined;
     do {
-      const out = await client.send(new QueryCommand({ TableName, ...input, ExclusiveStartKey }));
+      const out = await client.send(new QueryCommand({ TableName, ...input, ExclusiveStartKey, ConsistentRead: true }));
       items.push(...(out.Items ?? []));
       ExclusiveStartKey = out.LastEvaluatedKey;
     } while (ExclusiveStartKey);
@@ -113,7 +115,7 @@ export function createDynamoRepository(options: DynamoOptions): Repository {
 
   async function ownsMedicine(userId: string, id: string): Promise<boolean> {
     const { Item } = await client.send(
-      new GetCommand({ TableName, Key: { pk: userKey(userId), sk: medSk(id) }, ProjectionExpression: "pk" }),
+      new GetCommand({ TableName, Key: { pk: userKey(userId), sk: medSk(id) }, ProjectionExpression: "pk", ConsistentRead: true }),
     );
     return Boolean(Item);
   }
@@ -452,6 +454,7 @@ export function createDynamoRepository(options: DynamoOptions): Repository {
           ExpressionAttributeValues: { ":pk": userKey(patientId), ":p": "AUDIT#" },
           ScanIndexForward: false,
           Limit: limit,
+          ConsistentRead: true,
         }),
       );
       return ((out.Items ?? []) as unknown as Item<AuditEvent>[]).map((i) => strip(i)!);
@@ -533,7 +536,7 @@ export function createDynamoRepository(options: DynamoOptions): Repository {
 
     async claimNotification(record, at, maxAttempts) {
       const Key = { pk: notifPk(record.recipientId, record.date), sk: record.key };
-      const { Item } = await client.send(new GetCommand({ TableName, Key }));
+      const { Item } = await client.send(new GetCommand({ TableName, Key, ConsistentRead: true }));
       const existing = strip(Item as Item<NotificationRecord> | undefined) ?? undefined;
       const next = decideClaim(existing, record, at, maxAttempts);
       if (!next) return null;
