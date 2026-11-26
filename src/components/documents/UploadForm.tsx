@@ -14,7 +14,7 @@ export function UploadForm() {
   const [tooBig, setTooBig] = useState(false);
   const err = (f: string) => (state.field === f ? state.error : undefined);
   return (
-    <form action={action} className="space-y-4" encType="multipart/form-data">
+    <form action={action} className="space-y-4">
       <FormError message={state.field ? undefined : state.error} />
       <div className="grid gap-4 sm:grid-cols-2">
         <div>

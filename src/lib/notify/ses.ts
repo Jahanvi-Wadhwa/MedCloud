@@ -25,6 +25,7 @@ export function createSesNotifier(options: {
     async send(message: EmailMessage) {
       try {
         await send({
+           ConfigurationSetName: "medcloud-debug",
           FromEmailAddress: options.from,
           Destination: { ToAddresses: [message.to] },
           Content: {
